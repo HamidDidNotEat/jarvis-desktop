@@ -5,6 +5,7 @@ using JarvisDesktop.Canvas;
 
 // canvas-demo --self-test                          tests places and camera, without any window
 // canvas-demo --auto [--windows 8] [--shots dir]   shows the canvas for a few seconds, only with its own test windows
+// canvas-demo --hidden                             the same without anything on the screen, 25 times, and looks for leftovers
 // canvas-demo                                      Ctrl+Alt+J shows your real windows, Ctrl+Alt+Win+arrows fly. Ctrl+C ends it
 static class Program
 {
@@ -14,6 +15,7 @@ static class Program
         SetProcessDpiAwarenessContext(-4); string? Opt(string n) { int i = Array.IndexOf(a, "--" + n); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
         if (a.Contains("--self-test")) return SelfTest.Run();
         if (a.Contains("--window")) return TestWindow.Run(a);
+        if (a.Contains("--hidden")) return Auto.Hidden();
         if (a.Contains("--auto")) return Auto.Run(int.Parse(Opt("windows") ?? "8"), Opt("shots"));
         var view = new CanvasView(new CanvasOptions { Log = Console.WriteLine }); RegisterHotKey(0, 1, 0x4003, 'J'); int[] arrows = [0x25, 0x27, 0x26, 0x28]; for (int i = 0; i < 4; i++) RegisterHotKey(0, 2 + i, 0x400B, (uint)arrows[i]);
         Console.WriteLine("Ctrl+Alt+J: all windows. Ctrl+Alt+Win+arrows: fly. Ctrl+C: end.");
@@ -67,6 +69,34 @@ static class Auto
     [StructLayout(LayoutKind.Sequential)] struct LAST { public uint Size, Time; }
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LAST l);
     static uint Input() { var l = new LAST { Size = 8 }; GetLastInputInfo(ref l); return l.Time; }
+
+    [DllImport("user32.dll")] static extern int GetGuiResources(nint process, int kind);
+
+    /// <summary>Opens, flies, redirects and closes many times, with hidden windows. Every flight must end and nothing may be left behind.</summary>
+    public static int Hidden()
+    {
+        var apps = Enumerable.Range(0, 6).Select(i => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--window {i + 1} {i * 90} {i * 60} {900 + i * 200} {700 + i * 90} --cloaked") { RedirectStandardOutput = true, RedirectStandardInput = true })!).ToList();
+        foreach (var p in apps) p.StandardOutput.ReadLine();
+        var ids = apps.Select(p => (uint)p.Id).ToHashSet(); int errors = 0, closed = 0, open = 0; double slowest = 0; var worst = new List<double>(); nint me = Process.GetCurrentProcess().Handle;
+        var view = new CanvasView(new CanvasOptions { Log = t => { errors++; Console.WriteLine("  " + t); }, Only = ids.Contains, Hidden = true }); view.Closed += () => closed++;
+        int gdi = 0, user = 0; var r = new Random(5);
+        try
+        {
+            for (int n = 0; n < 25; n++)
+            {
+                var t = Stopwatch.StartNew(); view.Toggle(); if (!view.IsOpen) { errors++; Console.WriteLine("  did not open"); } else open++; if (view.Stats.Windows != 6) { errors++; Console.WriteLine($"  shows {view.Stats.Windows} windows instead of 6"); } worst.Add(view.Stats.WorstGapMs);
+                if (r.Next(2) == 0) view.Toggle(); else view.Fly((Direction)r.Next(4)); if (view.IsOpen) { errors++; Console.WriteLine("  did not close"); view.Close(false); } slowest = Math.Max(slowest, t.Elapsed.TotalSeconds);
+                view.Fly((Direction)r.Next(4)); if (view.IsOpen) { errors++; Console.WriteLine("  a flight did not end"); view.Close(false); } open++;
+                if (n == 4) (gdi, user) = (GetGuiResources(me, 0), GetGuiResources(me, 1));
+            }
+            int g2 = GetGuiResources(me, 0), u2 = GetGuiResources(me, 1); if (g2 > gdi + 2 || u2 > user + 2) { errors++; Console.WriteLine($"  leftovers: drawing objects {gdi} -> {g2}, windows {user} -> {u2}"); }
+            if (closed != open) { errors++; Console.WriteLine($"  opened {open} times, closed {closed} times"); }
+            var process = Process.GetCurrentProcess(); var cpu = process.TotalProcessorTime; Thread.Sleep(3000); process.Refresh(); double rest = (process.TotalProcessorTime - cpu).TotalMilliseconds;
+            Console.WriteLine($"opened and closed {open} times, slowest there and back {slowest:0.00} s, longest gap between two pictures {worst.Max()} ms (middle {worst.Order().ElementAt(12)} ms), processor time in 3 s at rest: {rest:0} ms");
+        }
+        finally { view.Dispose(); foreach (var p in apps) { try { p.Kill(); } catch (InvalidOperationException) { } } }
+        Console.WriteLine(errors == 0 ? "all fine" : errors + " wrong"); return errors == 0 ? 0 : 1;
+    }
 
     public static int Run(int count, string? shots)
     {

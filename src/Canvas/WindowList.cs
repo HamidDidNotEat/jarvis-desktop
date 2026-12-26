@@ -26,7 +26,7 @@ static class WindowList
         if (h == shell || !IsWindowVisible(h)) return null;
         long style = GetWindowLongPtr(h, -20);
         if ((style & ToolWindowStyle) != 0 || ((style & AppWindowStyle) == 0 && GetWindow(h, 4) != 0)) return null;
-        if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return null;   // on another virtual desktop, or a sleeping app
+        if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0 && only == null) return null;   // on another virtual desktop, or a sleeping app
         GetWindowThreadProcessId(h, out uint pid); if (pid == own || only?.Invoke(pid) == false) return null;
         string title = Title(h); if (title == "" || Shell.Contains(ClassOf(h))) return null;
         bool minimized = IsIconic(h); RECT place;

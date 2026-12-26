@@ -14,6 +14,8 @@ public sealed record CanvasOptions
     public Action<string>? Log { get; init; }
     /// <summary>For tests: show only the windows of these programs.</summary>
     public Func<uint, bool>? Only { get; init; }
+    /// <summary>For tests: everything happens, but nothing is seen and no window is brought to the front.</summary>
+    public bool Hidden { get; init; }
 }
 
 /// <summary>The last movement: how many pictures per second, and the longest gap between two of them.</summary>
@@ -61,7 +63,7 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
 
     bool Open()
     {
-        if (FullScreenAppInFront()) { Options.Log?.Invoke("A full-screen program is in front, the canvas stays closed"); return false; }
+        if (!Options.Hidden && FullScreenAppInFront()) { Options.Log?.Invoke("A full-screen program is in front, the canvas stays closed"); return false; }
         try
         {
             if (!_registered) { var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = Proc, Instance = GetModuleHandle(0), Name = Class, Background = CreateSolidBrush(0x1A1816) }; RegisterClassEx(ref c); _registered = true; }
@@ -79,8 +81,9 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
                 s.Draw(); ShowWindow(s.Hwnd, 4);
                 SetWindowPos(s.Hwnd, -1, 0, 0, 0, 0, 0x13); SetWindowPos(s.Hwnd, -2, 0, 0, 0, 0, 0x13);   // above all normal windows, below bars that are always on top
             }
-            DwmFlush(); DwmFlush(); foreach (var s in _screens) Flag(s.Hwnd, 13, false);                       // everything is drawn: now show it, without a flicker
-            SetForegroundWindow((_screens.FirstOrDefault(s => MonitorHas(s, _previous)) ?? _screens[0]).Hwnd); SetTimer(_screens[0].Hwnd, 1, 500, 0);
+            DwmFlush(); DwmFlush(); if (!Options.Hidden) foreach (var s in _screens) Flag(s.Hwnd, 13, false);                       // everything is drawn: now show it, without a flicker
+            if (!Options.Hidden) SetForegroundWindow((_screens.FirstOrDefault(s => MonitorHas(s, _previous)) ?? _screens[0]).Hwnd);
+            SetTimer(_screens[0].Hwnd, 1, 500, 0);
             return true;
         }
         catch (Exception e) { Fail(e); return false; }
@@ -130,7 +133,7 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
     /// <summary>The camera has arrived: bring the real window to the front, right on top of its picture, then take the canvas away.</summary>
     void Finish()
     {
-        _finishing = true; var target = _goal?.Window.Handle ?? _previous; if (IsWindow(target) && !IsIconic(target)) SetForegroundWindow(target);
+        _finishing = true; var target = _goal?.Window.Handle ?? _previous; if (!Options.Hidden && IsWindow(target) && !IsIconic(target)) SetForegroundWindow(target);
         for (int i = 0; i < 3; i++) DwmFlush();
         CloseNow();
     }

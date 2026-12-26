@@ -13,7 +13,7 @@ static class TestWindow
     [DllImport("user32.dll")] static extern bool ShowWindow(nint h, int c); [DllImport("user32.dll")] static extern nuint SetTimer(nint h, nuint i, uint ms, nint p); [DllImport("user32.dll")] static extern bool InvalidateRect(nint h, nint r, bool e); [DllImport("user32.dll")] static extern bool GetClientRect(nint h, out RECT r);
     [DllImport("user32.dll")] static extern nint BeginPaint(nint h, out PS p); [DllImport("user32.dll")] static extern bool EndPaint(nint h, ref PS p); [DllImport("user32.dll")] static extern int FillRect(nint d, ref RECT r, nint b); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int DrawText(nint d, string s, int n, ref RECT r, uint f);
     [DllImport("gdi32.dll")] static extern nint CreateSolidBrush(uint c); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o); [DllImport("gdi32.dll")] static extern int SetBkMode(nint d, int m); [DllImport("gdi32.dll")] static extern uint SetTextColor(nint d, uint c); [DllImport("gdi32.dll")] static extern nint SelectObject(nint d, nint o);
-    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern nint CreateFont(int h, int w, int e, int o, int b, uint i, uint u, uint s, uint c, uint p, uint k, uint q, uint t, string f); [DllImport("kernel32.dll")] static extern nint GetModuleHandle(nint n);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern nint CreateFont(int h, int w, int e, int o, int b, uint i, uint u, uint s, uint c, uint p, uint k, uint q, uint t, string f); [DllImport("kernel32.dll")] static extern nint GetModuleHandle(nint n); [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int w, ref int v, int s);
     static readonly uint[] Colors = [0x5B3A2E, 0x3E5B2E, 0x2E3E6B, 0x5B2E54, 0x4F4A2C, 0x2C4F6F, 0x3A3A3A, 0x64422A];
     static readonly WndProc Proc = Handle; static int _number, _tick;
 
@@ -21,7 +21,8 @@ static class TestWindow
     {
         int at = Array.IndexOf(a, "--window"); int N(int i) => int.Parse(a[at + i]); _number = N(1);
         var c = new WC { Size = (uint)Marshal.SizeOf<WC>(), Style = 3, Proc = Proc, Instance = GetModuleHandle(0), Name = "JarvisDesktop.TestWindow" }; RegisterClassEx(ref c);
-        var h = CreateWindowEx(0, c.Name, $"Test window {_number}", 0x00CF0000, N(2), N(3), N(4), N(5), 0, 0, c.Instance, 0); ShowWindow(h, 4); SetTimer(h, 1, 40, 0); Console.WriteLine(h);
+        var h = CreateWindowEx(0, c.Name, $"Test window {_number}", 0x00CF0000, N(2), N(3), N(4), N(5), 0, 0, c.Instance, 0); if (a.Contains("--cloaked")) { int hidden = 1; DwmSetWindowAttribute(h, 13, ref hidden, 4); }
+        ShowWindow(h, 4); SetTimer(h, 1, 40, 0); Console.WriteLine(h);
         while (Program.GetMessage(out var m, 0, 0, 0) > 0) { Program.TranslateMessage(ref m); Program.DispatchMessage(ref m); }
         return 0;
     }
