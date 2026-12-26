@@ -16,8 +16,9 @@ public sealed record MeterResult(double Seconds, Dictionary<string, PartCost> Pa
 /// <summary>
 /// Measures the customization: Begin, wait, Finish. In between only one short reading of the graphics card per second.
 /// Same method and numbers as app-data\measure-impact.ps1, but it takes milliseconds instead of seconds of work.
+/// It runs in the window process, so that its memory is gone when the window is closed.
 /// </summary>
-public sealed class Meter : IDisposable
+public sealed class Meter(int backgroundPid) : IDisposable
 {
     static readonly (string Part, Regex Name)[] Groups =
     [
@@ -56,10 +57,11 @@ public sealed class Meter : IDisposable
         return new(Math.Round(seconds, 1), parts, card, Math.Round((m.Total - m.Free) / 1073741824d, 2));
     }
 
-    /// <summary>"app" = this program, "window" = its open window (WebView2 helpers), otherwise one of the groups. Helpers belong to the program that started them.</summary>
-    static string? PartOf(Program p, Dictionary<int, Program> all)
+    /// <summary>"app" = the background part, "window" = this process and its WebView2 helpers, otherwise one of the groups. Helpers belong to the program that started them.</summary>
+    string? PartOf(Program p, Dictionary<int, Program> all)
     {
-        if (p.Pid == Environment.ProcessId) return "app";
+        if (p.Pid == backgroundPid) return "app";
+        if (p.Pid == Environment.ProcessId) return "window";
         for (int i = 0; i < 6; i++)
         {
             foreach (var (part, name) in Groups) if (name.IsMatch(p.Name)) return part;

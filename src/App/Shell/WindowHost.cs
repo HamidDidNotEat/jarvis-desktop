@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using static JarvisDesktop.App.Win32;
 
@@ -7,7 +6,7 @@ namespace JarvisDesktop.App;
 
 /// <summary>
 /// The window of the app: a normal Windows window without the standard title strip, filled with the page from the folder "ui".
-/// It exists only while it is open. Closing it ends all WebView2 helpers, so it costs nothing afterwards.
+/// It runs in its own process. Closing it ends that process and all WebView2 helpers, so nothing of it stays in memory.
 /// The page may only talk to us through checked messages, and it can never load anything from the internet.
 /// </summary>
 sealed class WindowHost(string uiFolder, string dataFolder)
@@ -16,7 +15,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
     const int Width = 1180, Height = 780, MinWidth = 960, MinHeight = 640;
     static WndProc? _proc; static WindowHost? _open;
     nint _hwnd, _ground; CoreWebView2Controller? _view;
-    public Action<JsonElement>? OnMessage; public Action? OnClosed;
+    public Action<string>? OnMessage; public Action? OnClosed;
 #if DEBUG
     /// <summary>For automatic tests: nobody sees the window, and the test looks into the page through this port.</summary>
     public int TestPort;
@@ -73,7 +72,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         web.DownloadStarting += (_, e) => e.Cancel = true;
         web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Write("Refused to load " + e.Request.Uri); } };
-        web.WebMessageReceived += (_, e) => { if (!e.Source.StartsWith($"https://{Site}/", StringComparison.Ordinal)) return; try { using var d = JsonDocument.Parse(e.WebMessageAsJson); OnMessage?.Invoke(d.RootElement.Clone()); } catch (Exception x) { Log.Write("Refused a message of the window: " + x.Message); } };
+        web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith($"https://{Site}/", StringComparison.Ordinal)) OnMessage?.Invoke(e.WebMessageAsJson); };
         web.ProcessFailed += (_, e) => { Log.Write("WebView2 stopped: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Close(); };
     }
 
@@ -110,6 +109,5 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         if (_hwnd == 0) return;
         var h = _hwnd; _hwnd = 0; try { _view?.Close(); } catch (Exception e) { Log.Write("Closing: " + e.Message); }
         _view = null; DestroyWindow(h); DeleteObject(_ground); _open = null; OnClosed?.Invoke();
-        GC.Collect(2, GCCollectionMode.Aggressive, true, true);   // give the memory of the window back at once
     }
 }

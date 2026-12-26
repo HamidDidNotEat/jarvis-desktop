@@ -5,32 +5,33 @@ using static JarvisDesktop.App.Win32;
 namespace JarvisDesktop.App;
 
 /// <summary>
-/// The invisible window at the center of the app. Everything arrives here: hotkeys, tray clicks, timers, a second start of the
-/// program, a restart of Explorer. Without messages the program sleeps and uses no processor time.
+/// The invisible window at the center of a process. Everything arrives here: hotkeys, tray clicks, timers, texts from the other
+/// process, a restart of Explorer. Without messages the program sleeps and uses no processor time.
+/// The app has two processes: the background part (always there, about 4 MB) and the window (only while it is open).
 /// </summary>
 sealed class Hub : SynchronizationContext, IDisposable
 {
-    const string Class = "JarvisDesktop.Hub";
+    public const string Background = "JarvisDesktop.Hub", Window = "JarvisDesktop.WindowHub";
     const uint Run = 0x8001, TrayMessage = 0x8002;
     readonly WndProc _proc; readonly ConcurrentQueue<(SendOrPostCallback, object?)> _work = new(); readonly uint _explorerIsBack = RegisterWindowMessage("TaskbarCreated"); readonly int _thread = Environment.CurrentManagedThreadId;
     public readonly nint Hwnd;
-    public Action<int>? OnHotkey; public Action<uint>? OnTimer; public Action<string>? OnCommand; public Action<uint>? OnTray; public Action? OnExplorerBack, OnSessionEnd;
+    public Action<int>? OnHotkey; public Action<uint>? OnTimer; public Action<string>? OnText; public Action<uint>? OnTray; public Action? OnExplorerBack, OnSessionEnd;
 
-    public Hub()
+    public Hub(string name)
     {
         _proc = Handle;
-        var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = _proc, Instance = GetModuleHandle(0), Name = Class }; RegisterClassEx(ref c);
-        Hwnd = CreateWindowEx(0, Class, "Jarvis Desktop", 0, 0, 0, 0, 0, 0, 0, c.Instance, 0);
+        var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = _proc, Instance = GetModuleHandle(0), Name = name }; RegisterClassEx(ref c);
+        Hwnd = CreateWindowEx(0, name, "Jarvis Desktop", 0, 0, 0, 0, 0, 0, 0, c.Instance, 0);
         if (Hwnd == 0) throw new InvalidOperationException("The app could not create its window");
     }
 
-    /// <summary>Gives a command to the program that already runs. False when there is none.</summary>
-    public static bool SendToRunning(string command)
+    /// <summary>Gives a text to the other process. False when it does not run. Windows lets only programs with the same or more rights do this.</summary>
+    public static bool Tell(string name, string text)
     {
-        var h = FindWindow(Class, null); if (h == 0) return false;
-        GetWindowThreadProcessId(h, out uint pid); AllowSetForegroundWindow(pid);   // so that it may bring its window to the front
-        var text = Marshal.StringToHGlobalUni(command);
-        try { var d = new COPYDATA { Kind = 1, Bytes = command.Length * 2, Data = text }; return SendMessageTimeout(h, 0x4A, 0, ref d, 2, 3000, out _) != 0; } finally { Marshal.FreeHGlobal(text); }
+        var h = FindWindow(name, null); if (h == 0) return false;
+        GetWindowThreadProcessId(h, out uint pid); AllowSetForegroundWindow(pid);   // so that it may bring a window to the front
+        var copy = Marshal.StringToHGlobalUni(text);
+        try { var d = new COPYDATA { Kind = 1, Bytes = text.Length * 2, Data = copy }; return SendMessageTimeout(h, 0x4A, 0, ref d, 2, 3000, out _) != 0; } finally { Marshal.FreeHGlobal(copy); }
     }
 
     nint Handle(nint h, uint m, nint w, nint l)
@@ -44,7 +45,7 @@ sealed class Hub : SynchronizationContext, IDisposable
                 case TrayMessage: OnTray?.Invoke((uint)l & 0xFFFF); return 0;
                 case 0x312: OnHotkey?.Invoke((int)w); return 0;
                 case 0x113: OnTimer?.Invoke((uint)w); return 0;
-                case 0x4A: var d = Marshal.PtrToStructure<COPYDATA>(l); if (d.Kind == 1 && d.Bytes is > 0 and < 200) { string text = Marshal.PtrToStringUni(d.Data, d.Bytes / 2); Post(_ => OnCommand?.Invoke(text), null); return 1; } return 0;
+                case 0x4A: var d = Marshal.PtrToStructure<COPYDATA>(l); if (d.Kind == 1 && d.Bytes is > 0 and < 200_000) { string text = Marshal.PtrToStringUni(d.Data, d.Bytes / 2); Post(_ => OnText?.Invoke(text), null); return 1; } return 0;
                 case 0x11: return 1;                                                     // Windows asks before shutting down: yes
                 case 0x16: if (w != 0) OnSessionEnd?.Invoke(); return 0;
             }
