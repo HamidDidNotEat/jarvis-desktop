@@ -21,7 +21,7 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
 #if DEBUG
         _window.TestPort = port;
 #endif
-        hub.OnText = text => { switch (text) { case "show": _window.Open(); break; case "close": _window.Close(); break; default: _window.Send(text); break; } };
+        hub.OnText = text => { switch (text) { case "show": _window.Open(); break; case "close": _window.Close(); break; default: FromBackground(text); break; } };
         hub.OnTimer = _ => Measure();
         _window.Open(); Hub.Loop();
     }
@@ -33,6 +33,13 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
         for (int i = 0; i < 60 && Win32.FindWindow(Hub.Background, null) == 0; i++) Thread.Sleep(50);
     }
 
+    /// <summary>The state goes to the page. While the question "Keep this look?" is open, the window is only as big as the question, so that the new desktop can be seen.</summary>
+    void FromBackground(string text)
+    {
+        _window.Send(text);
+        using var m = JsonDocument.Parse(text); _window.Small(m.RootElement.GetProperty("state").GetProperty("keepLeft").GetInt32() > 0);
+    }
+
     void FromPage(string text)
     {
         try
@@ -42,7 +49,7 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
             {
                 case "window": _window.Do(r.GetProperty("action").GetString()); break;
                 case "measure": Begin(); break;
-                default: if (!Hub.Tell(Hub.Background, text)) { StartBackground(); if (!Hub.Tell(Hub.Background, text)) Log.Write("The background part does not answer"); } break;
+                default: if (!Hub.Tell(Hub.Background, text)) { StartBackground(); if (!Hub.Tell(Hub.Background, text)) { Log.Write("The background part does not answer"); _window.Send("{\"why\":\"refused\",\"state\":{}}"); } } break;
             }
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { Log.Write("Refused a message of the page: " + e.Message); }

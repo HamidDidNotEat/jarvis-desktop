@@ -1,0 +1,343 @@
+/* The window of Jarvis Desktop: one piece of glass. A frozen, blurred, more vivid and darker copy of the wallpaper of the look you prepare.
+   Classes of the frame and the pages start with "g-", classes of the map (stage.css) with "m-", so that nothing here touches the little desktops. */
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #9dbd94; }
+@property --on { syntax: "<color>"; inherits: true; initial-value: #10200c; }
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #0e160b; }
+@property --veil { syntax: "<percentage>"; inherits: true; initial-value: 55%; }
+
+:root { color-scheme: dark; view-transition-name: none; }
+
+#appwin {
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --small: "Segoe UI Variable Small", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --out: cubic-bezier(.23, 1, .32, 1);
+  --move: cubic-bezier(.77, 0, .175, 1);
+  --light: color-mix(in oklab, var(--accent) 30%, white);
+  --text: color-mix(in oklab, var(--accent) 7%, white);
+  --soft: color-mix(in oklab, var(--text) 86%, var(--ground));
+  --line: color-mix(in srgb, var(--light) 20%, transparent);
+  --row: rgb(var(--tint) / .62);
+  --rail: rgb(var(--tint) / .56);
+  --row-over: color-mix(in srgb, var(--ground) 78%, transparent);
+  --well: color-mix(in srgb, color-mix(in oklab, var(--ground), black 30%) 84%, transparent);
+  /* solid colors for everything that floats above the map */
+  --sheet: color-mix(in oklab, var(--ground) 90%, white);
+  --raise: color-mix(in oklab, var(--ground) 82%, white);
+  --edge: color-mix(in oklab, var(--ground) 68%, white);
+  --r: 20px;
+  container: win / size;
+  overflow: visible; border-radius: var(--r); box-shadow: none;
+  color: var(--text); cursor: default; user-select: none;
+  transition: --accent 240ms ease, --on 240ms ease, --ground 240ms ease, --veil 240ms ease;
+}
+#appwin.solid { --row: color-mix(in srgb, var(--ground) 64%, transparent); --rail: color-mix(in srgb, var(--ground) 52%, transparent); }
+/* In the app the page is the window. Windows 11 cuts its corners at 8 px, and not at all when it is maximized. */
+#appwin.real { --r: 8px; left: 0; top: 0; width: 100%; height: 100%; }
+#appwin.real.max { --r: 0px; }
+html:has(.real), body:has(> .real) { background: transparent; }
+
+[class^="g-"], [class*=" g-"] { box-sizing: border-box; }
+#appwin [hidden] { display: none !important; }
+:where(#appwin) :where(button, input) { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: default; }
+:where(.g-panel, .g-keep) :where(h1, h2, h3, p, ul, li, dl, dt, dd) { margin: 0; padding: 0; font: inherit; list-style: none; }
+#appwin :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#appwin ::selection { background: var(--accent); color: var(--on); }
+#appwin ::-webkit-scrollbar { width: 4px; }
+#appwin ::-webkit-scrollbar-thumb { border-radius: 2px; background: color-mix(in srgb, var(--light) 40%, transparent); }
+
+/* ---------- the glass ---------- */
+.g-shadow { position: absolute; inset: 0; border-radius: 20px; box-shadow: 0 32px 90px rgb(0 0 0 / .55), 0 8px 24px rgb(0 0 0 / .32); transition: opacity 200ms ease; }
+.real .g-shadow { display: none; }
+.g-panel { --rail-w: 270px; --row-h: 36px; position: absolute; inset: 0; overflow: clip; border-radius: var(--r); clip-path: inset(0 round var(--r)); background: rgb(var(--tint)); view-transition-name: win; transition: clip-path 220ms var(--move); }
+.g-glass { position: absolute; inset: 0; overflow: clip; transition: opacity 240ms ease; }
+.solid .g-glass { opacity: 0; }
+/* small canvases, blurred once and only stretched here: the glass costs nothing while the camera flies */
+.g-pics { position: absolute; inset: 0; }
+.g-pics canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.g-dark { position: absolute; inset: 0; background: color-mix(in srgb, var(--ground) var(--veil), transparent); }
+/* the light edge: a little brighter where the light comes from */
+.g-outline, .g-keep::before { content: ""; position: absolute; inset: 0; border: 2px solid transparent; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--light) 72%, transparent), color-mix(in srgb, var(--light) 34%, transparent) 55%, color-mix(in srgb, var(--light) 52%, transparent)) border-box;
+  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box; }
+.g-outline { border-radius: var(--r); }
+.max .g-outline { display: none; }
+
+/* the drop of water: a circle opens at the pointer, with a light edge like in the video */
+.g-rim { position: absolute; border-radius: 50%; opacity: 0; pointer-events: none; background: radial-gradient(closest-side, transparent 91%, color-mix(in srgb, var(--light) 10%, transparent) 97%, color-mix(in srgb, var(--light) 52%, transparent) 99.7%); }
+::view-transition { pointer-events: none; }
+::view-transition-group(win), ::view-transition-old(win), ::view-transition-new(win) { animation: none; mix-blend-mode: normal; }
+#appwin.g-still, .g-still * { transition: none !important; }
+
+/* ---------- title line ---------- */
+/* a little darker than the rest of the glass: its words must stay readable on the brightest wallpaper */
+.g-strip { position: absolute; inset: 0 0 auto; height: 48px; background: linear-gradient(color-mix(in srgb, var(--ground) 46%, transparent), color-mix(in srgb, var(--ground) 32%, transparent) 72%, transparent); }
+.real .g-strip { -webkit-app-region: drag; app-region: drag; }
+.g-title { position: absolute; left: 16px; top: 0; height: 48px; display: flex; align-items: center; gap: 12px; font-size: 16px; pointer-events: none; }
+.g-app { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--on); }
+.g-practice { margin-left: 8px; font-size: 13px; line-height: 20px; color: var(--soft); }
+.g-say { position: absolute; right: 152px; top: 8px; font-size: 13px; line-height: 32px; opacity: 0; transition: opacity 160ms ease; pointer-events: none; }
+.g-say.on { opacity: 1; }
+.g-panel > .winbtns { position: absolute; right: 8px; top: 8px; -webkit-app-region: no-drag; app-region: no-drag; }
+.g-panel > .winbtns button { width: 40px; border-radius: 8px; }
+.g-panel > .winbtns button:last-child { border-top-right-radius: max(8px, var(--r) - 8px); }
+
+/* ---------- left rail ---------- */
+.g-rail { position: absolute; left: 8px; top: 48px; bottom: 8px; width: var(--rail-w); padding: 16px; display: flex; flex-direction: column; border-radius: 12px; background: var(--rail); box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-top { flex: none; margin-bottom: 12px; }
+.g-mini { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; outline: 1.5px solid var(--line); outline-offset: -1.5px; box-shadow: 0 6px 18px rgb(0 0 0 / .28); }
+.g-now { margin-top: 12px; }
+.g-now-name { font-size: 14px; line-height: 20px; }
+.g-now-name b { font-weight: 600; }
+.g-now-state { display: flex; align-items: center; gap: 4px; min-height: 16px; font: 400 12px/16px var(--small); color: var(--soft); }
+.g-now-state .icon { flex: none; margin-left: -2px; color: var(--accent); }
+
+.g-search { position: relative; flex: none; }
+.g-search input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 40px 0 12px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1.5px transparent; font-size: 13px; caret-color: var(--accent); cursor: text; user-select: text; }
+.g-search input::placeholder { color: var(--soft); opacity: 1; }
+.g-search input:hover { box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-search > .icon, .g-search button { position: absolute; right: 4px; top: 4px; width: 32px; height: 32px; }
+.g-search > .icon { padding: 7px; box-sizing: border-box; pointer-events: none; }
+.g-search button { display: none; place-items: center; border-radius: 6px; }
+.g-search button:hover { background: color-mix(in srgb, var(--light) 14%, transparent); }
+.searching .g-search > .icon { display: none; }
+.searching .g-search button { display: grid; }
+
+/* corners nest: window 20, rail 12 (8 px inside), row 8 (4 px inside), icon tile 8 (flush) */
+.g-nav { position: relative; margin: 12px -12px 0; }
+.g-nav hr { height: 1px; margin: 8px 12px; border: 0; background: var(--line); }
+.g-nav button { position: relative; display: grid; grid-template-columns: 52px 1fr auto; align-items: center; width: 100%; height: var(--row-h); padding-right: 12px; border-radius: 8px; text-align: left; font-size: 14px; }
+.g-nav button:hover { background: var(--row-over); }
+.g-nav button:active { background: var(--well); }
+.g-nav .icon { margin-left: 10px; transition: color 160ms ease; }
+.g-nav [aria-current] { font-weight: 600; }
+.g-nav [aria-current]:hover { background: none; }
+.g-nav [aria-current] .icon { color: var(--on); }
+.g-nav small { display: flex; align-items: center; font: 400 12px/16px var(--small); font-variant-numeric: tabular-nums; color: var(--soft); }
+.g-nav small i { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.g-mark { position: absolute; inset: 0 0 auto; height: var(--row-h); border-radius: 8px; background: var(--row-over); box-shadow: inset 0 0 0 1.5px var(--line); transition: transform 200ms var(--move); }
+.g-mark::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 40px; border-radius: 8px; background: var(--accent); }
+
+.g-found { display: none; flex: 1; min-height: 0; margin: 12px -12px -8px; padding: 0 4px; overflow-y: auto; }
+.searching .g-nav { display: none; }
+.searching .g-found { display: block; }
+.g-found li { display: grid; grid-template-columns: 52px 1fr; align-items: center; min-height: 52px; border-radius: 8px; }
+.g-found li > .icon { margin-left: 10px; }
+.g-found li > div { min-width: 0; }
+.g-found li:hover { background: var(--row); }
+.g-found li[aria-selected="true"] { background: var(--row-over); box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-found b { display: block; font-size: 14px; font-weight: 600; line-height: 20px; }
+.g-found span { display: block; overflow: hidden; padding-right: 8px; font: 400 12px/16px var(--small); color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
+.g-found mark { background: none; color: var(--accent); font-weight: 600; }
+.g-found p { padding: 8px 12px; font-size: 13px; line-height: 20px; }
+
+/* ---------- a page ---------- */
+.g-page { position: absolute; left: calc(var(--rail-w) + 24px); right: 8px; top: 48px; bottom: 8px; }
+.g-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 16px; height: 48px; }
+.g-head-ico { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--accent); color: var(--on); }
+.g-head h1 { font: 600 20px/28px var(--display); }
+.g-head p { font-size: 13px; line-height: 20px; }
+.g-head-do { position: relative; display: flex; align-items: center; gap: 16px; margin-left: auto; border-radius: 10px; text-align: right; }
+.g-head-do p { font-weight: 600; }
+.g-head-do span { font: 400 12px/16px var(--small); }
+.g-body { container: body / size; position: absolute; inset: 64px 0 76px; display: flex; flex-direction: column; gap: 12px; }
+.g-p-looks { bottom: 0; }
+/* lists stay readable on a big screen: not wider than 1100 px */
+.g-page:is([data-page="canvas"], [data-page="performance"], [data-page="back"]) > :is(.g-head, .g-body, .g-use) { max-width: 1100px; }
+
+/* the looks as small pictures, at the end of the header: with a hint of where each one puts its bar */
+.g-chips { display: flex; margin-left: auto; }
+.g-set { display: flex; gap: 8px; }
+.g-set-v:not([hidden]) + .g-set { margin-left: 12px; padding-left: 12px; border-left: 1.5px solid var(--line); }
+.g-chip { position: relative; display: block; width: 48px; height: 30px; border-radius: 6px; }
+.g-set-v .g-chip { width: 30px; }
+.g-chip i { --u: .025px; position: absolute; inset: 0; overflow: hidden; border-radius: 6px; background-size: cover; box-shadow: 0 0 0 1px color-mix(in srgb, var(--light) 30%, transparent); transition: transform 120ms var(--out); }
+.g-chip canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.g-chip:hover i { box-shadow: 0 0 0 2px color-mix(in srgb, var(--light) 60%, transparent); }
+.g-chip:active i { transform: scale(.94); }
+.g-chip:has(:checked) i { box-shadow: 0 0 0 2px var(--accent); }
+.g-chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
+.g-chip i::after { content: ""; position: absolute; height: 3px; background: rgb(255 255 255 / .92); filter: drop-shadow(0 0 1px rgb(0 0 0 / .9)); }
+.g-chip .has-island::after { top: 0; left: 14px; right: 14px; border-radius: 0 0 2px 2px; }
+.g-chip .has-strip::after { top: 0; left: 0; right: 0; }
+.g-chip .has-corners::after { top: 3px; left: 3px; right: 3px; background: linear-gradient(90deg, rgb(255 255 255 / .92) 10px, transparent 0 calc(100% - 10px), rgb(255 255 255 / .92) 0); }
+.g-chip .has-taskbar::after { bottom: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, transparent 16px, rgb(255 255 255 / .92) 0 calc(100% - 16px), transparent 0) center / 100% 2px no-repeat #1d1e20; }
+.g-chip b { position: absolute; left: -5px; bottom: -5px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--on); box-shadow: 0 0 0 2px var(--ground); }
+.g-chip b .icon { stroke-width: 2.6; }
+.g-tip { position: absolute; left: 50%; top: calc(100% + 10px); padding: 4px 10px; border-radius: 8px; background: var(--sheet); box-shadow: 0 0 0 1px var(--edge), 0 8px 24px rgb(0 0 0 / .4); font: 400 12px/16px var(--small); white-space: nowrap; opacity: 0; transform: translate(-50%, -4px); transition: opacity 120ms ease, transform 160ms var(--out); pointer-events: none; }
+.g-chip:last-child .g-tip { left: auto; right: 0; transform: translate(0, -4px); }
+.g-chip:is(:hover, :has(:focus-visible)) .g-tip { opacity: 1; transform: translate(-50%, 0); }
+.g-chip:last-child:is(:hover, :has(:focus-visible)) .g-tip { transform: none; }
+
+.g-btn { position: relative; flex: none; height: 40px; padding: 0 16px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--line); font-size: 14px; font-weight: 600; white-space: nowrap; transition: transform 120ms var(--out), background-color 120ms ease; }
+.g-btn:hover { background: color-mix(in oklab, var(--ground), white 14%); }
+.g-btn:active { transform: scale(.97); }
+.g-btn:disabled { opacity: .6; transform: none; background: var(--well); }
+.g-main { padding: 0 24px; background: var(--accent); box-shadow: none; color: var(--on); }
+.g-main:hover { background: color-mix(in oklab, var(--accent), white 22%); }
+.g-main:disabled { background: var(--accent); }
+.g-badge { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--on); }
+
+/* rows on darker glass: icon, name, one line, control */
+.g-row, .g-look, .g-hero, .g-parts, .g-use, .g-home { position: relative; border-radius: 12px; background: var(--row); box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-row { flex: none; display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 12px; min-height: 64px; padding: 0 12px; }
+.g-row-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--well); }
+.g-row h2, .g-part h2 { font-size: 14px; font-weight: 600; line-height: 20px; }
+.g-row p, .g-part p { font-size: 13px; line-height: 18px; color: var(--soft); }
+/* what the search found lights up once */
+.g-flash::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent); opacity: 0; pointer-events: none; animation: g-flash 1300ms ease-out; }
+@keyframes g-flash { 0%, 40% { opacity: .42; } }
+
+.g-seg { position: relative; display: flex; padding: 4px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-seg button, .g-seg-on span { height: 32px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 600; line-height: 32px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.g-seg button:hover { background: color-mix(in srgb, var(--light) 13%, transparent); }
+.g-seg button:active { background: color-mix(in srgb, var(--light) 20%, transparent); }
+.g-seg em { margin-left: 8px; font-style: normal; font-weight: 400; }
+.g-seg-on { position: absolute; inset: 0; display: flex; padding: 4px; background: var(--accent); color: var(--on); pointer-events: none; transition: clip-path 200ms var(--move); }
+
+/* ---------- Looks: the chosen one large, the others as rows. The picture takes the space that is left ---------- */
+.g-p-looks { --rows: 344px; --words: 352px; --rh: 80px; }
+.g-hero { --pw: min(100cqw - var(--words), max(392px, (100cqh - var(--rows) - 20px) * 16 / 9)); flex: none; display: grid; grid-template-columns: var(--pw) 1fr; min-height: 244px; padding: 4px; }
+.g-pic { width: 100%; min-height: calc(var(--pw) * 9 / 16); border-radius: 8px; }
+.g-hero-text { display: flex; flex-direction: column; min-width: 0; padding: 12px 16px 12px 24px; }
+.g-hero h2 { font: 600 28px/36px var(--display); letter-spacing: -.01em; }
+.g-hero-line { margin-top: 4px; font-size: 14px; line-height: 20px; text-wrap: pretty; }
+.g-vars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+.g-var { text-align: left; font: 400 12px/16px var(--small); color: var(--soft); border-radius: 8px; }
+.g-var span { position: relative; display: block; height: 52px; margin-bottom: 4px; border-radius: 8px; background-size: cover; background-position: center; box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-var:hover { color: var(--text); }
+.g-var:hover span { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--light) 60%, transparent); }
+.g-var:active span { transform: scale(.97); }
+.g-var[aria-checked="true"] { color: var(--text); font-weight: 600; }
+.g-var[aria-checked="true"] span { box-shadow: inset 0 0 0 2px var(--accent); }
+.g-var .g-badge { position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px; margin: 0; }
+.g-facts { display: grid; grid-template-columns: 88px 1fr; margin-top: 16px; font-size: 13px; line-height: 24px; }
+.g-facts dt { color: var(--soft); }
+.g-hero-do { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: auto; font-weight: 600; }
+.g-hero-cost { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--soft); font-variant-numeric: tabular-nums; text-wrap: balance; }
+
+.g-looks, .g-list { flex: 1; min-height: 0; display: grid; align-content: start; gap: 8px; margin: -4px -6px -4px -4px; padding: 4px 2px 4px 4px; overflow-y: auto; scrollbar-gutter: stable; }
+.g-look { --ph: calc(var(--rh) - 8px); display: grid; grid-template-columns: calc(var(--ph) * 16 / 9) 1fr 176px; align-items: center; gap: 16px; width: 100%; height: var(--rh); padding: 4px 16px 4px 4px; text-align: left; }
+.g-look:hover { background: var(--row-over); }
+.g-look:active { background: var(--well); }
+/* Drawn four times as large and then made smaller: the browser draws text below 2 px far too large. */
+.g-thumb { position: relative; display: block; width: 100%; min-height: 0; aspect-ratio: 16 / 9; overflow: clip; border-radius: 8px; }
+.g-shrink { display: block; width: 400%; height: 400%; transform: scale(.25); transform-origin: 0 0; }
+.g-look b { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.g-look-text > span { display: block; font-size: 13px; line-height: 18px; color: var(--soft); text-wrap: pretty; }
+.g-look-cost { text-align: right; font-variant-numeric: tabular-nums; }
+.g-look-cost b { display: block; }
+.g-look-cost span { display: block; font: 400 12px/16px var(--small); color: var(--soft); text-wrap: balance; }
+.g-look b em { display: inline-flex; align-items: center; gap: 4px; font: 400 12px/16px var(--small); }
+.g-look b em .icon { color: var(--accent); }
+/* a wide window shows the other looks in two columns, a big one also makes their pictures larger */
+@container body (width >= 1240px) {
+  .g-hero { --rows: 168px; --words: 400px; }
+  .g-looks { grid-template-columns: 1fr 1fr; }
+  .g-look { grid-template-columns: calc(var(--ph) * 16 / 9) 1fr 132px; }
+  .g-hero-text { justify-content: center; padding: 24px 24px 24px 32px; }
+  .g-hero-do { margin-top: 32px; }
+  .g-var span { height: 64px; }
+}
+@container body (width >= 1240px) and (height >= 960px) {
+  .g-hero { --rows: 248px; }
+  .g-look { --rh: 120px; }
+}
+@container body (width < 800px) {
+  .g-hero { --words: 304px; }
+  .g-hero-text { padding: 8px 12px 8px 16px; }
+  .g-hero h2 { font-size: 20px; line-height: 28px; }
+  .g-hero-line { margin-top: 0; font-size: 13px; line-height: 18px; }
+  .g-vars { margin-top: 12px; }
+  .g-var span { height: 40px; }
+  .g-facts { margin-top: 8px; line-height: 20px; }
+  .g-hero-do { padding-top: 10px; }
+  .g-look { grid-template-columns: calc(var(--ph) * 16 / 9) 1fr 124px; gap: 12px; padding-right: 12px; }
+}
+
+/* ---------- Performance ---------- */
+.g-parts { flex: 1; min-height: 0; max-height: 620px; display: flex; flex-direction: column; padding: 0 16px 0 12px; }
+.g-legend { flex: none; display: flex; align-items: center; gap: 24px; height: 44px; font-size: 13px; padding-left: 52px; }
+.g-legend span { display: flex; align-items: center; gap: 8px; }
+.g-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
+.g-legend p { margin-left: auto; font: 400 12px/16px var(--small); color: var(--soft); }
+.g-part { position: relative; flex: 1; display: grid; grid-template-columns: 40px 168px 1fr 160px; align-items: center; gap: 12px; border-top: 1.5px solid var(--line); border-radius: 0; transition: opacity 160ms ease; }
+.g-part.g-flash::after { inset: 0 -14px 0 -10px; }
+.g-bars { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px 12px; font-size: 13px; line-height: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+.g-bars span:nth-of-type(1) { color: var(--soft); }
+.g-bars span:nth-of-type(2) { font-weight: 600; }
+.g-bars i { height: 14px; background: var(--c); clip-path: inset(0 calc(100% - max(var(--to) * 100%, 2px)) 0 0 round 3px); transition: clip-path 320ms var(--out); }
+.g-was { --c: color-mix(in oklab, var(--text) 52%, var(--ground)); }
+.g-will { --c: var(--accent); }
+.g-part .g-from { font: 400 12px/16px var(--small); text-align: right; }
+.g-part strong { text-align: right; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.g-part.wait { opacity: .45; }
+
+/* ---------- Go back ---------- */
+.g-home { flex: none; display: grid; grid-template-columns: 178px 1fr auto; align-items: center; gap: 16px; height: 108px; padding: 4px 16px 4px 4px; }
+.g-home h2 { font: 600 20px/28px var(--display); }
+.g-home p { font-size: 13px; line-height: 20px; color: var(--soft); }
+.g-pair { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.g-pair b { font-weight: 400; color: var(--text); }
+.g-pair i { display: inline-block; width: 12px; height: 12px; margin-left: 2px; border-radius: 50%; background: var(--c); vertical-align: -1.5px; }
+.g-view { flex: none; width: min(100cqw, (100cqh - 76px) * 16 / 9); min-height: 0; aspect-ratio: 16 / 9; overflow: clip; border-radius: 12px; }
+.g-full { width: 100%; height: 100%; border-radius: 12px; }
+
+/* ---------- what changes, and the button: at the bottom of every page ---------- */
+.g-use { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 12px 0 16px; }
+.g-use > div { flex: 1; min-width: 0; margin-right: 16px; }
+.g-use h2 { font-size: 14px; font-weight: 600; line-height: 20px; }
+.g-use p { font-size: 13px; line-height: 17px; text-wrap: pretty; }
+.g-use.quiet { background: none; box-shadow: none; gap: 12px; }
+.g-use.quiet p { font-size: 14px; }
+.g-use.quiet b { font-weight: 600; }
+
+/* ---------- "Keep this look?": the window closes around this box, so the new look can be seen ---------- */
+.g-keep { position: absolute; left: calc(50% - 320px); bottom: 8px; width: 640px; height: 96px; display: grid; grid-template-columns: 60px 1fr auto auto; align-items: center; gap: 8px; padding: 0 24px; border-radius: 20px; background: color-mix(in srgb, var(--ground) 38%, transparent); box-shadow: 0 24px 60px rgb(0 0 0 / .5), 0 6px 18px rgb(0 0 0 / .3); opacity: 0; visibility: hidden; transition: opacity 140ms ease, visibility 0s 140ms; }
+.g-left { font: 600 40px/48px var(--display); font-variant-numeric: tabular-nums; }
+.g-keep > div { padding: 0 12px 0 8px; }
+.g-keep h2 { font: 600 20px/28px var(--display); }
+.g-keep p { font-size: 13px; line-height: 18px; }
+.g-keep .g-btn { height: 48px; padding: 0 24px; }
+.g-keep .g-btn:not(.g-main) { overflow: clip; }
+.g-keep .g-btn span { position: relative; }
+.g-fill { position: absolute; inset: 0; background: color-mix(in srgb, var(--light) 26%, transparent); transform: scaleX(0); transform-origin: 0 50%; }
+.folded .g-panel { clip-path: inset(calc(100% - 104px) calc(50% - 320px) 8px round 20px); }
+.folded .g-panel > :not(.g-glass) { opacity: 0; transition: opacity 120ms ease; }
+.folded .g-shadow { opacity: 0; }
+.folded .g-keep { opacity: 1; visibility: visible; transition: opacity 180ms ease 140ms, visibility 0s; }
+/* The Windows side may shrink the real window to this box while the question is open: then the box is the window. */
+@container win (height < 240px) {
+  .folded .g-panel { clip-path: none; }
+  .g-keep { inset: 0; width: auto; height: auto; border-radius: var(--r); }
+}
+
+/* ---------- smaller windows ---------- */
+@container win (width < 1080px) {
+  .g-panel { --rail-w: 236px; }
+  .g-set { gap: 6px; }
+  .g-set-v:not([hidden]) + .g-set { margin-left: 8px; padding-left: 8px; }
+  .g-chip { width: 40px; height: 26px; }
+  .g-set-v .g-chip { width: 26px; }
+  .g-seg button, .g-seg-on span { padding: 0 8px; }
+  .g-seg em { margin-left: 6px; }
+  .g-part { grid-template-columns: 40px 148px 1fr 112px; }
+}
+@container win (height < 770px) {
+  .g-panel { --row-h: 32px; }
+  .g-top { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; }
+  .g-now { margin: 0; }
+  .g-nav hr { margin: 6px 12px; }
+}
+
+/* by keyboard everything is there at once; without motion there are only short fades */
+.g-keys :is(.g-panel, .g-mark, .g-seg-on, .g-bars i, .g-btn, .g-keep, .g-tip, .g-chip i) { transition-duration: 0s; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .g-panel, .g-mark, .g-seg-on, .g-bars i, .g-btn, .g-chip i { transition: none; }
+  .g-tip { transition: opacity 120ms ease; }
+  .g-btn:active, .g-var:active span, .g-chip:active i { transform: none; }
+}
+
+/* ---------- all windows ---------- */
+.g-keys-end { display: flex; align-items: center; gap: 4px; } .g-keys-end .g-btn { margin-left: 12px; }
+kbd { min-width: 28px; height: 28px; padding: 0 8px; display: inline-grid; place-items: center; border-radius: 6px; background: rgb(255 255 255 / .1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); font: 600 12px/1 "Segoe UI Variable Small", "Segoe UI", sans-serif; }
+.g-space { width: min(100cqw, (100cqh - 152px) * 16 / 9); }   /* under two rows instead of one */

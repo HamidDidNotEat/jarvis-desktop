@@ -1,0 +1,98 @@
+/* "Your desk": the map of both screens. Classes start with "m-". Colors and curves come from style.css. */
+
+/* ---------- the stage: a darker panel of the glass ---------- */
+.m-map { position: absolute; inset: 64px 0 76px; overflow: clip; border-radius: 12px; background: color-mix(in srgb, color-mix(in oklab, var(--ground), black 14%) 76%, transparent); font-size: 13px; line-height: 18px; cursor: grab; touch-action: none; }
+.m-map::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--line); pointer-events: none; }
+#appwin .m-map:focus-visible { outline-offset: -4px; }
+.m-map b { font-weight: 600; }
+/* two grids of dots in one layer: the fine one fades away just before every second dot is needed */
+.m-dots { --f: 1; position: absolute; inset: 0;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--light) calc(var(--f) * 17%), transparent) .8px, transparent 1.4px), radial-gradient(circle, color-mix(in srgb, var(--light) 17%, transparent) .8px, transparent 1.4px); }
+.m-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.m-screen { position: absolute; top: 0; width: 1120px; height: 630px; border-radius: 2px; box-shadow: 0 0 0 8px #050506, 0 0 0 9.5px rgb(255 255 255 / .16), 0 44px 90px rgb(0 0 0 / .5); }
+.m-desk { width: 100%; height: 100%; border-radius: 2px; }
+.m-world [data-part] { cursor: pointer; }
+.m-world .front { pointer-events: none; } .m-world .front > * { pointer-events: auto; } /* between the windows you touch the wallpaper */
+.m-dragging, .m-dragging .m-world [data-part] { cursor: grabbing; }
+/* a moving wallpaper shows once how it moves, then it rests: nothing here runs without end */
+.m-drift .m-screen:first-child .walls { animation: m-drift 9s ease-in-out 1; }
+@keyframes m-drift { 50% { transform: scale(1.09) translate(-2.6%, -1.8%); } }
+
+/* ---------- lines, labels and names: their places come from the camera ---------- */
+.m-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.m-wires g { transition: opacity 160ms ease; } .m-wires g.away { opacity: 0; }
+.m-wires path { fill: none; shape-rendering: crispEdges; } .m-wires .shade { stroke: rgb(0 0 0 / .5); stroke-width: 3; } .m-wires .wire { stroke: var(--text); stroke-width: 1; }
+.m-wires circle { fill: var(--text); stroke: rgb(0 0 0 / .45); stroke-width: 2; }
+.m-wires .none circle { fill: var(--ground); stroke: var(--text); stroke-width: 1.5; }
+.m-wires .hot .wire { stroke: var(--accent); } .m-wires .hot circle { fill: var(--accent); }
+.m-over { position: absolute; inset: 0; pointer-events: none; }
+.m-over button, .m-over label, .m-panel { pointer-events: auto; }
+.m-frame { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 2px solid var(--accent); opacity: 0; transition: opacity 120ms ease; } .m-frame.on { opacity: 1; }
+.m-place { position: absolute; left: 0; top: 0; width: 0; display: flex; justify-content: flex-end; color: var(--soft); font: 400 12px/16px var(--small); white-space: nowrap; transition: opacity 160ms ease; }
+.m-map:not([data-at=""]) .m-place { opacity: 0; }
+
+.m-label { position: absolute; left: 0; top: 0; border-radius: 3px; text-align: left; white-space: nowrap; transition: opacity 160ms ease; }
+#appwin .m-label { cursor: pointer; }
+.m-label::before { content: ""; position: absolute; inset: -8px -10px; }
+#appwin .m-label:focus-visible { outline-offset: 6px; }
+/* a dark shadow around the letters keeps the dots away from the words, without a box that could be seen */
+.m-label > span, .m-place > span, .m-hint { text-shadow: 0 0 5px var(--ground), 0 0 5px var(--ground), 0 0 3px var(--ground); }
+.m-label > span { display: grid; transform-origin: 0 50%; transition: transform 120ms var(--out); } .m-label:active > span { transform: scale(.97); }
+.m-label b { font-size: 14px; line-height: 20px; } .m-label.hot b { color: var(--accent); }
+.m-label small { color: var(--soft); font: 400 12px/18px var(--small); font-variant-numeric: tabular-nums; }
+.m-label.mine b::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 2px 6px; border-radius: 50%; background: var(--accent); }
+.m-label.away { opacity: 0; }
+
+/* ---------- a panel: the choices beside the part, as small real pictures ---------- */
+.m-panel { --s: 16px; position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; max-height: calc(100% - 32px); padding: 20px; overflow-y: auto; border-radius: 12px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--edge), 0 18px 50px rgb(0 0 0 / .45); cursor: default; opacity: 0; visibility: hidden; transition: opacity 140ms ease, visibility 0s 140ms; }
+.m-panel.open { opacity: 1; visibility: visible; transition: opacity 220ms var(--out) 90ms, visibility 0s; }
+.m-panel h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
+.m-group { width: min-content; min-width: 100%; }
+.m-group + .m-group { margin-top: 24px; } .m-group > p { margin-bottom: 12px; color: var(--soft); text-wrap: pretty; }
+.m-fact { width: min-content; min-width: 100%; margin-top: 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.m-opts { display: flex; gap: var(--s); }
+.m-opts.two { display: grid; grid-template-columns: auto auto; }
+.m-opt { position: relative; display: block; }
+.m-pic { position: relative; display: block; overflow: hidden; border-radius: 6px; background: #000; box-shadow: 0 0 0 1px var(--edge); transition: box-shadow 160ms ease, transform 120ms var(--out); }
+.m-pic .desk { position: absolute; aspect-ratio: 16 / 9; } .m-plain .front { display: none; }
+.m-pic .wall { transition-duration: 200ms; }
+.m-end { position: absolute; top: 0; bottom: 0; left: 0; width: 58%; overflow: hidden; mask-image: linear-gradient(90deg, #000 72%, transparent); } .m-end + .m-end { left: auto; right: 0; mask-image: linear-gradient(-90deg, #000 72%, transparent); }
+.m-name { display: grid; grid-template-columns: 1fr 14px; gap: 6px; margin-top: 8px; color: var(--soft); line-height: 18px; } .m-name .icon { margin-top: 2px; opacity: 0; color: var(--accent); }
+.m-opts:not(.two) .m-name { width: 0; min-width: 100%; }
+.m-opt:active .m-pic { transform: scale(.97); }
+.m-opt:hover .m-name { color: var(--text); } .m-opt:hover .m-pic { box-shadow: 0 0 0 2px var(--soft); }
+.m-opt:has(:checked) .m-pic { box-shadow: 0 0 0 2px var(--accent); } .m-opt:has(:checked) .m-name { color: var(--text); font-weight: 600; } .m-opt:has(:checked) .icon { opacity: 1; }
+.m-opt:has(:focus-visible) .m-pic { outline: 2px solid var(--accent); outline-offset: 4px; }
+.m-tones { display: grid; grid-template-columns: 162px 162px; gap: 4px 8px; margin: 0 -8px; }
+.m-tone { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 8px; font-size: 14px; color: var(--soft); }
+.m-tone i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #14161a; transition: transform 120ms var(--out); } .m-tone i .icon { opacity: 0; } .m-tone:active i { transform: scale(.9); }
+.m-tone:hover { background: var(--raise); color: var(--text); }
+.m-tone:has(:checked) { color: var(--text); font-weight: 600; } .m-tone:has(:checked) i { outline: 2px solid var(--text); outline-offset: 2px; } .m-tone:has(:checked) i .icon { opacity: 1; }
+.m-tone:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.m-switch { position: relative; display: grid; grid-template-columns: 1fr 52px; align-items: center; gap: 24px; width: 100%; border-radius: 8px; text-align: left; }
+#appwin .m-switch:focus-visible { outline-offset: 6px; }
+.m-switch b { display: block; font-size: 14px; line-height: 20px; } .m-switch span span { color: var(--soft); }
+.m-knob { width: 52px; height: 30px; padding: 4px; box-sizing: border-box; border-radius: 15px; background: color-mix(in oklab, var(--ground), black 30%); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--light) 34%, transparent); transition: background-color 160ms ease; }
+.m-knob i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in oklab, var(--text) 62%, var(--ground)); color: transparent; transition: transform 160ms var(--out), background-color 160ms ease; }
+.m-switch:hover .m-knob i { background: var(--text); }
+.m-switch[aria-checked="true"] .m-knob { background: var(--accent); box-shadow: none; } .m-switch[aria-checked="true"] .m-knob i { transform: translateX(22px); background: var(--on); color: var(--accent); }
+
+/* ---------- back to the whole desk: a tiny map that shows where the camera is ---------- */
+.m-whole { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px 0 5px; border-radius: 10px; white-space: nowrap; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--edge), 0 8px 24px rgb(0 0 0 / .35); opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s 160ms, background-color 160ms ease; }
+.m-whole.open { opacity: 1; visibility: visible; transition: opacity 160ms ease, visibility 0s, background-color 160ms ease; }
+.m-whole:hover { background: var(--raise); }
+.m-whole kbd { font: 400 12px/16px var(--small); color: var(--soft); }
+.m-tiny { position: relative; width: 72px; height: 30px; overflow: hidden; border-radius: 6px; background: color-mix(in oklab, var(--ground), black 14%); }
+.m-tiny i { position: absolute; top: 7px; width: 29px; height: 16px; border-radius: 1px; background: var(--edge); } .m-tiny i:nth-child(1) { left: 6px; } .m-tiny i:nth-child(2) { left: 36px; }
+.m-tiny span { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 2px; }
+.m-hint { position: absolute; left: 20px; bottom: 16px; color: var(--soft); transition: opacity 160ms ease; } .m-far .m-hint { opacity: 0; }
+
+/* by keyboard the camera is simply there */
+.m-quick :is(.m-panel, .m-label, .m-whole, .m-hint, .m-place, .m-wires g, .m-knob, .m-knob i) { transition-duration: 0s; transition-delay: 0s; }
+@container win (width < 1080px) { .m-panel { --s: 12px; padding: 16px; } .m-tones { grid-template-columns: 140px 140px; } }
+@container win (height < 700px) { .m-group + .m-group { margin-top: 16px; } .m-group > p { margin-bottom: 8px; } .m-fact { margin-top: 8px; } }
+@media (prefers-reduced-motion: reduce) {
+  .m-drift .m-screen:first-child .walls { animation: none; }
+  .m-panel.open { transition: opacity 120ms ease; } .m-knob i { transition: none; }
+  .m-label:active > span, .m-opt:active .m-pic, .m-tone:active i { transform: none; }
+}

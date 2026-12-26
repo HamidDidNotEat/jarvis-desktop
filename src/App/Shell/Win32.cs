@@ -27,6 +27,8 @@ static class Win32
     [DllImport("user32.dll")] public static extern bool ShowWindow(nint h, int cmd);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int ht, uint flags);
     [DllImport("user32.dll")] public static extern bool GetClientRect(nint h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(nint h, out RECT r);
+    [DllImport("user32.dll")] public static extern nint MonitorFromWindow(nint h, uint flags);
     [DllImport("user32.dll")] public static extern bool IsZoomed(nint h);
     [DllImport("user32.dll")] public static extern bool IsIconic(nint h);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint h);

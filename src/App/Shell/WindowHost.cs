@@ -12,9 +12,9 @@ namespace JarvisDesktop.App;
 sealed class WindowHost(string uiFolder, string dataFolder)
 {
     const string Class = "JarvisDesktop.Window", Site = "app.jarvis-desktop.example", Start = $"https://{Site}/index.html";
-    const int Width = 1180, Height = 780, MinWidth = 960, MinHeight = 640;
+    const int Width = 1180, Height = 780, MinWidth = 960, MinHeight = 640, SmallWidth = 656, SmallHeight = 112;
     static WndProc? _proc; static WindowHost? _open;
-    nint _hwnd, _ground; CoreWebView2Controller? _view;
+    nint _hwnd, _ground; CoreWebView2Controller? _view; bool _small, _wasLarge; RECT _normal;
     public Action<string>? OnMessage; public Action? OnClosed;
 #if DEBUG
     /// <summary>For automatic tests: nobody sees the window, and the test looks into the page through this port.</summary>
@@ -79,6 +79,17 @@ sealed class WindowHost(string uiFolder, string dataFolder)
     public void Send(string json) { try { _view?.CoreWebView2.PostWebMessageAsJson(json); } catch (InvalidOperationException) { } }
     public void Do(string? action) { switch (action) { case "minimize": ShowWindow(_hwnd, 6); break; case "maximize": ShowWindow(_hwnd, IsZoomed(_hwnd) ? 9 : 3); break; case "close": Close(); break; } }
 
+    /// <summary>Only as big as the question "Keep this look?", at the bottom of the screen and above everything. And back again.</summary>
+    public void Small(bool on)
+    {
+        if (on == _small || !IsOpen) return; _small = on;
+        if (!on) { SetWindowPos(_hwnd, -2, _normal.Left, _normal.Top, _normal.Width, _normal.Height, 0); if (_wasLarge) ShowWindow(_hwnd, 3); return; }
+        _wasLarge = IsZoomed(_hwnd); if (_wasLarge) ShowWindow(_hwnd, 9); GetWindowRect(_hwnd, out _normal);
+        var i = new MONITORINFO { Size = (uint)Marshal.SizeOf<MONITORINFO>() }; GetMonitorInfo(MonitorFromWindow(_hwnd, 2), ref i); double k = GetDpiForWindow(_hwnd) / 96.0;
+        int side = GetSystemMetricsForDpi(32, GetDpiForWindow(_hwnd)) + GetSystemMetricsForDpi(92, GetDpiForWindow(_hwnd)), w = (int)(SmallWidth * k) + 2 * side, h = (int)(SmallHeight * k) + side;   // plus the invisible borders
+        SetWindowPos(_hwnd, -1, (i.Monitor.Left + i.Monitor.Right - w) / 2, i.Monitor.Bottom - h - (int)(110 * k), w, h, 0);
+    }
+
     void Fit() { if (_view == null || !GetClientRect(_hwnd, out var r)) return; _view.IsVisible = !IsIconic(_hwnd); if (r.Width > 0) _view.Bounds = new System.Drawing.Rectangle(0, 0, r.Width, r.Height); }
 
     unsafe nint? Handle(nint h, uint m, nint w, nint l)
@@ -91,7 +102,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
                 case 0x83 when w != 0:   // the frame: keep the borders for resizing, give the title strip to the page
                     var r = (RECT*)l; int top = r->Top; DefWindowProc(h, m, w, l); uint dpi = GetDpiForWindow(h);
                     r->Top = IsZoomed(h) ? top + GetSystemMetricsForDpi(33, dpi) + GetSystemMetricsForDpi(92, dpi) : top; return 0;
-                case 0x24: var i = (MINMAXINFO*)l; uint d = Math.Max(96, GetDpiForWindow(h)); i->MinTrack.X = MinWidth * (int)d / 96; i->MinTrack.Y = MinHeight * (int)d / 96; return 0;
+                case 0x24: var i = (MINMAXINFO*)l; uint d = Math.Max(96, GetDpiForWindow(h)); i->MinTrack.X = (_small ? 300 : MinWidth) * (int)d / 96; i->MinTrack.Y = (_small ? 60 : MinHeight) * (int)d / 96; return 0;
                 case 0x14: GetClientRect(h, out var c); FillRect(w, ref c, _ground); return 1;
                 case 0x05: Fit(); return 0;
                 case 0x03: _view?.NotifyParentWindowPositionChanged(); return null;
@@ -107,7 +118,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
     public void Close()
     {
         if (_hwnd == 0) return;
-        var h = _hwnd; _hwnd = 0; try { _view?.Close(); } catch (Exception e) { Log.Write("Closing: " + e.Message); }
+        var h = _hwnd; _hwnd = 0; _small = false; try { _view?.Close(); } catch (Exception e) { Log.Write("Closing: " + e.Message); }
         _view = null; DestroyWindow(h); DeleteObject(_ground); _open = null; OnClosed?.Invoke();
     }
 }

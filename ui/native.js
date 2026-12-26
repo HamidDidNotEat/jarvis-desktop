@@ -2,6 +2,7 @@
 // The app decides and answers with its state; the page only asks and shows.
 (() => {
   if (!window.chrome?.webview) return;
+  // The app answers every request with one message, also when it refuses. So the page never waits for nothing.
   const send = m => chrome.webview.postMessage(m), S = App.state;
   if (window.Host) Host.window = action => send({ cmd: 'window', action });
   App.apply = () => { if (!App.isActive()) send({ cmd: 'apply', look: { id: S.selected, variant: S.variant[S.selected] ?? null, tunes: { ...S.tunes } } }); };

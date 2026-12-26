@@ -51,7 +51,7 @@ sealed class JarvisApp : IDisposable
     void Text(string text)
     {
         if (!text.StartsWith('{')) { Do(text); return; }
-        try { using var d = JsonDocument.Parse(text); FromWindow(d.RootElement); } catch (Exception e) { Log.Write("Refused a message of the window: " + e.Message); }
+        try { using var d = JsonDocument.Parse(text); FromWindow(d.RootElement); } catch (Exception e) { Log.Write("Refused a message of the window: " + e.Message); Tell("refused"); }
     }
 
     /// <summary>The only things the window can ask for. Everything else is refused and logged.</summary>
