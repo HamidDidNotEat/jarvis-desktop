@@ -1,0 +1,92 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using JarvisDesktop.Canvas;
+
+// canvas-demo --self-test                          tests places and camera, without any window
+// canvas-demo --auto [--windows 8] [--shots dir]   shows the canvas for a few seconds, only with its own test windows
+// canvas-demo                                      Ctrl+Alt+J shows your real windows, Ctrl+Alt+Win+arrows fly. Ctrl+C ends it
+static class Program
+{
+    [STAThread]
+    static int Main(string[] a)
+    {
+        SetProcessDpiAwarenessContext(-4); string? Opt(string n) { int i = Array.IndexOf(a, "--" + n); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
+        if (a.Contains("--self-test")) return SelfTest.Run();
+        if (a.Contains("--window")) return TestWindow.Run(a);
+        if (a.Contains("--auto")) return Auto.Run(int.Parse(Opt("windows") ?? "8"), Opt("shots"));
+        var view = new CanvasView(new CanvasOptions { Log = Console.WriteLine }); RegisterHotKey(0, 1, 0x4003, 'J'); int[] arrows = [0x25, 0x27, 0x26, 0x28]; for (int i = 0; i < 4; i++) RegisterHotKey(0, 2 + i, 0x400B, (uint)arrows[i]);
+        Console.WriteLine("Ctrl+Alt+J: all windows. Ctrl+Alt+Win+arrows: fly. Ctrl+C: end.");
+        while (GetMessage(out var m, 0, 0, 0) > 0) { if (m.Message == 0x312) { if (m.W == 1) view.Toggle(); else view.Fly((Direction)((int)m.W - 2)); } TranslateMessage(ref m); DispatchMessage(ref m); }
+        return 0;
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct MSG { public nint Hwnd; public uint Message; public nint W, L; public uint Time; public int X, Y; }
+    [DllImport("user32.dll")] public static extern int GetMessage(out MSG m, nint h, uint a, uint b);
+    [DllImport("user32.dll")] public static extern bool PeekMessage(out MSG m, nint h, uint a, uint b, uint r);
+    [DllImport("user32.dll")] public static extern bool TranslateMessage(ref MSG m);
+    [DllImport("user32.dll")] public static extern nint DispatchMessage(ref MSG m);
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(nint h, int id, uint mods, uint key);
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(nint v);
+}
+
+static class SelfTest
+{
+    static int _wrong; static void Check(string what, bool ok) { Console.WriteLine($"  {(ok ? "ok   " : "WRONG")} {what}"); if (!ok) _wrong++; }
+
+    public static int Run()
+    {
+        var r = new Random(3); bool apart = true, stable = true, same = true;
+        for (int n = 1; n <= 40; n++)
+        {
+            var one = Make(n, new Random(n)); var two = Make(n, new Random(n)); var list = one.Places.Values.ToList();
+            for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) if (list[i].Near(list[j], -2)) apart = false;
+            if (!one.Places.Values.SequenceEqual(two.Places.Values)) same = false;
+            var before = one.Places.ToDictionary(); one.Place(new(999, 1), new(0, 0, 900, 700), list[0]); if (before.Any(b => one.Places[b.Key] != b.Value)) stable = false;
+            one.KeepOnly(before.Keys.Where(k => k.Handle % 2 == 0)); if (one.Places.Any(p => before[p.Key] != p.Value)) stable = false;
+        }
+        Check("1 to 40 windows never overlap", apart); Check("same windows, same places", same); Check("a place stays when windows come and go", stable);
+        var side = new Layout(); side.Place(new(1, 1), new(0, 0, 1280, 1400), new(0, 0, 1280, 1400)); var right = side.Place(new(2, 1), new(1280, 0, 1280, 1400), new(0, 0, 1280, 1400)); Check("two windows side by side stay side by side", right.X == 1280 && right.Y == 0);
+
+        var c = new Camera(2560, 1440); c.Jump(0, 0, 1); c.FlyTo(3000, -900, .3, .3); double far = 0; int steps = 0; while (c.Moving && steps++ < 2000) { c.Step(1 / 280.0); far = Math.Max(far, c.X); }
+        Check($"a flight arrives ({steps / 280.0:0.00} s) and never goes too far", !c.Moving && Math.Abs(c.X - 3000) < .01 && Math.Abs(c.Zoom - .3) < .0001 && far <= 3000.001);
+        c.Jump(0, 0, 1); c.FlyTo(3000, 0, 1, .3); double t90 = 0; while (c.X < 2700) { c.Step(1 / 280.0); t90 += 1 / 280.0; } Check($"90% of the way after {t90:0.00} s", t90 is > .1 and < .25);
+        c.Jump(0, 0, 1); c.FlyTo(3000, 0, 1, .3); for (int i = 0; i < 20; i++) c.Step(1 / 280.0); var speed = c.Speed; c.FlyTo(-500, 200, .5, .3); c.Step(1e-6); Check("a new target in the middle keeps the speed", Math.Abs(c.Speed.X - speed.X) < 5);
+        double x1, x2; c.Jump(0, 0, 1); c.FlyTo(1000, 0, 1, .3); for (int i = 0; i < 30; i++) c.Step(.004); x1 = c.X; c.Jump(0, 0, 1); c.FlyTo(1000, 0, 1, .3); for (int i = 0; i < 10; i++) c.Step(.012); x2 = c.X; Check("same movement at any number of pictures per second", Math.Abs(x1 - x2) < .01);
+        c.Jump(500, 300, 1); var p = c.ToCanvas(400, 1000); c.Wheel(400, 1000, .5, .2); double off = 0; while (c.Moving) { c.Step(1 / 280.0); var q = c.ToScreen(p.X, p.Y); off = Math.Max(off, Math.Abs(q.X - 400) + Math.Abs(q.Y - 1000)); } Check("the wheel keeps the point under the pointer", off < .001 && Math.Abs(c.Zoom - .5) < .001);
+        c.Wheel(400, 1000, .5, .2); c.Wheel(400, 1000, .5, .2); while (c.Moving) c.Step(1 / 280.0); Check("fast wheel turns add up", Math.Abs(c.Zoom - .125) < .001);
+        var s = c.ToScreen(123, 456); var back = c.ToCanvas(s.X, s.Y); Check("there and back again", Math.Abs(back.X - 123) + Math.Abs(back.Y - 456) < 1e-6);
+        c.Jump(0, 0, .5); c.Release(-2000, 0); double glide = 0; while (c.Moving && glide < 5) { c.Step(1 / 280.0); glide += 1 / 280.0; } Check($"a flick glides on and stops ({glide:0.0} s)", c.X > 800 && glide < 3);
+        Console.WriteLine(_wrong == 0 ? "all fine" : $"{_wrong} wrong"); return _wrong == 0 ? 0 : 1;
+    }
+    static Layout Make(int n, Random r) { var l = new Layout(); var front = new Layout.Rect(0, 0, 2560, 1400); for (int i = 0; i < n; i++) { bool big = r.Next(3) == 0; var w = new Layout.Rect(r.Next(1200), r.Next(700), big ? 2560 : r.Next(400, 1800), big ? 1400 : r.Next(300, 1200)); var p = l.Place(new(i + 1, 1), i == 0 ? front : w, front); if (i == 0) front = p; } return l; }
+}
+
+/// <summary>Shows the canvas with test windows only and flies around. Stops at once when somebody uses the PC.</summary>
+static class Auto
+{
+    [StructLayout(LayoutKind.Sequential)] struct LAST { public uint Size, Time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LAST l);
+    static uint Input() { var l = new LAST { Size = 8 }; GetLastInputInfo(ref l); return l.Time; }
+
+    public static int Run(int count, string? shots)
+    {
+        uint before = Input(); bool Somebody() => Input() != before;
+        var places = new[] { (0, 0, 2560, 1400), (300, 160, 1300, 860), (0, 0, 2560, 1400), (900, 300, 1100, 700), (120, 90, 1700, 1100), (700, 420, 820, 560), (200, 200, 1500, 900), (1000, 100, 1300, 1000) };
+        var apps = Enumerable.Range(0, count).Select(i => { var (x, y, w, h) = places[i % places.Length]; return Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--window {i + 1} {x + i / places.Length * 60} {y} {w} {h}") { RedirectStandardOutput = true, RedirectStandardInput = true })!; }).ToList();
+        foreach (var p in apps) p.StandardOutput.ReadLine();
+        var ids = apps.Select(p => (uint)p.Id).ToHashSet(); var results = new List<object>();
+        var view = new CanvasView(new CanvasOptions { Log = Console.WriteLine, Only = ids.Contains });
+        void Wait(int ms) { for (var t = Stopwatch.StartNew(); t.ElapsedMilliseconds < ms; Thread.Sleep(5)) while (Program.PeekMessage(out var m, 0, 0, 0, 1)) { Program.TranslateMessage(ref m); Program.DispatchMessage(ref m); } }
+        try
+        {
+            foreach (var (name, act) in new (string, Action)[] { ("all windows", view.Toggle), ("back", view.Toggle), ("fly right", () => view.Fly(Direction.Right)), ("fly down", () => view.Fly(Direction.Down)), ("fly left", () => view.Fly(Direction.Left)), ("all windows again", view.Toggle) })
+            {
+                if (Somebody()) { Console.WriteLine("Stopped: somebody uses the PC."); break; }
+                act(); var s = view.Stats; results.Add(new { name, s.Frames, s.PicturesPerSecond, s.WorstGapMs, s.Windows, open = view.IsOpen });
+                Wait(500); if (shots != null && view.IsOpen) { Directory.CreateDirectory(shots); Screen.Save(Path.Combine(shots, name.Replace(' ', '-') + ".bmp")); } Wait(300);
+            }
+        }
+        finally { view.Dispose(); foreach (var p in apps) { try { p.Kill(); } catch (InvalidOperationException) { } } }
+        Console.WriteLine(JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true })); return 0;
+    }
+}

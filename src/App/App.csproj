@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>JarvisDesktop</AssemblyName>
+    <RootNamespace>JarvisDesktop.App</RootNamespace>
+    <Product>Jarvis Desktop</Product>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- a small program that mostly waits: less memory, no server settings -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- approved by the user on 2026-12-26, version that fits the WebView2 of this PC and of the test VM -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <ProjectReference Include="..\Core\Core.csproj" />
+    <ProjectReference Include="..\Canvas\Canvas.csproj" />
+    <Content Include="..\..\ui\**" Exclude="..\..\ui\tests\**;..\..\ui\**\*.md" Link="ui\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The package also brings parts for WinForms and WPF. This app uses neither. -->
+  <Target Name="OnlyTheCoreOfWebView2" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup><Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" /></ItemGroup>
+  </Target>
+</Project>
