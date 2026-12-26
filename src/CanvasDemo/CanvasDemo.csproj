@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>canvas-demo</AssemblyName><RootNamespace>JarvisDesktop.CanvasDemo</RootNamespace></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Canvas\Canvas.csproj" /></ItemGroup>
+</Project>

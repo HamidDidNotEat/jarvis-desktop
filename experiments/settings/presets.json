@@ -1,0 +1,21 @@
+{
+  "monolith-forest": {
+    "about": "Windows part of the video's look, forest colors. The bar, dock, wallpaper and canvas come from other parts of the app.",
+    "darkApps": 0, "darkSystem": 0, "transparency": 1, "accent": "#9dbd94", "accentOnTaskbar": 0, "accentOnTitlebars": 0, "autoAccent": 0,
+    "taskView": 0, "taskbarSearch": 0, "hideIcons": 1, "minimizeAnimation": "1", "taskbarAnimations": 1
+  },
+  "light": {
+    "about": "Best performance: no transparency, no animations.",
+    "transparency": 0, "minimizeAnimation": "0", "taskbarAnimations": 0, "menuDelay": "100", "visualEffectsMode": 3, "dragFull": "1", "taskView": 0, "clockSeconds": 0
+  },
+  "everything": {
+    "about": "Not a real preset. It changes all 42 settings, to test save and restore as hard as possible.",
+    "darkApps": 1, "darkSystem": 1, "transparency": 0, "accentOnTaskbar": 1, "accentOnTitlebars": 1, "accent": "#e3a241", "autoAccent": 1,
+    "taskbarAlign": 0, "taskbarSearch": 2, "taskView": 1, "taskbarOnAllScreens": 0, "taskbarCombine": 2, "clockSeconds": 1, "endTask": 0,
+    "autoHide": "30000000FEFFFFFF0200000003000000", "widgets": 1,
+    "minimizeAnimation": "0", "uiEffects": "9012038010000000", "menuDelay": "0", "taskbarAnimations": 0, "visualEffectsMode": 2,
+    "dragFull": "0", "snap": "0", "captionHeight": "-270", "borderPadding": "0", "shake": 1,
+    "hideIcons": 1, "iconSize": 32, "wallpaperQuality": 100,
+    "fileExtensions": 1, "hiddenFiles": 2, "explorerStart": 2, "compactMode": 1, "startLayout": 2, "startTips": 1, "cursorSize": 48, "classicMenu": ""
+  }
+}

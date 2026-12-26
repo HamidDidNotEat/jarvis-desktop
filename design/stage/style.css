@@ -1,0 +1,181 @@
+/* Stage. The pictures carry the color, everything around them stays quiet.
+   Three colors come from the look (ground, accent, text on the accent), all others are mixed from the ground. */
+@property --st-ground { syntax: "<color>"; inherits: true; initial-value: #0e160b; }
+@property --st-accent { syntax: "<color>"; inherits: true; initial-value: #9dbd94; }
+@property --st-on { syntax: "<color>"; inherits: true; initial-value: #10200c; }
+
+:root {
+  --st-press: 120ms; --st-small: 160ms; --st-panel: 220ms;
+  --st-out: cubic-bezier(.23, 1, .32, 1); --st-move: cubic-bezier(.77, 0, .175, 1);
+  --st-text-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --st-small-font: "Segoe UI Variable Small", "Segoe UI", system-ui, sans-serif;
+  --st-display-font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+/* What is done with the keyboard happens at once. */
+:root[data-input="key"] { --st-press: 0ms; --st-small: 0ms; --st-panel: 0ms; }
+
+#appwin.stage { overflow: clip; transition: background-color 240ms ease; user-select: none; -webkit-user-select: none; cursor: default; }
+#appwin.st-away { visibility: hidden; }
+
+.st-ui, .st-keep {
+  --text: color-mix(in oklab, var(--st-ground) 4%, white);
+  --soft: color-mix(in oklab, var(--st-ground) 28%, white);
+  --band: color-mix(in oklab, var(--st-ground) 95.5%, white);
+  --raise: color-mix(in oklab, var(--st-ground) 90%, white);
+  --edge: color-mix(in oklab, var(--st-ground) 76%, white);
+  color: var(--text); font: 400 14px/20px var(--st-text-font); font-variant-numeric: tabular-nums;
+  transition: --st-ground 240ms ease, --st-accent 240ms ease, --st-on 240ms ease;
+}
+
+/* The desktops */
+.st-flow { position: absolute; inset: 0; outline: 0; touch-action: pan-y; }
+.st-item { position: absolute; left: 180px; top: 48px; width: 880px; height: 495px; will-change: transform; }
+.st-item[aria-selected="true"] { cursor: grab; }
+.st-dragging, .st-dragging .st-item { cursor: grabbing; }
+.st-desk { width: 100%; height: 100%; border-radius: 10px; }
+.st-shade { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; pointer-events: none; }
+.st-shade i { position: absolute; inset: 0; opacity: .44; transition: opacity 160ms ease, background-color 240ms ease; }
+.st-ring { position: absolute; inset: -2px; border: 2px solid currentColor; border-radius: 12px; pointer-events: none; }
+.st-flow:focus-visible .st-item[aria-selected="true"] .st-ring { outline: 2px solid currentColor; outline-offset: 2px; }
+.desk.st-layer { position: fixed; inset: 0; z-index: 30; transform-origin: 0 0; will-change: transform, clip-path; }
+
+/* Everything that lies on top of them. Only the controls take the pointer, so the whole window can be dragged. */
+.st-ui { position: absolute; inset: 0; pointer-events: none; }
+.st-top { display: flex; justify-content: space-between; align-items: flex-start; height: 44px; pointer-events: auto; }
+.st-top h1 { margin: 0; padding-left: 28px; font: 400 13px/32px var(--st-text-font); color: var(--soft); }
+.st-names span { position: absolute; left: 0; top: 485px; font-size: 14px; white-space: nowrap; color: var(--soft); }
+
+.st-cap { transition: opacity var(--st-small) ease; }
+.st-text { position: absolute; left: 0; right: 0; top: 565px; text-align: center; }
+.st-text h2 { margin: 0; font: 600 40px/46px var(--st-display-font); letter-spacing: -.02em; }
+.st-text h2 span { font-weight: 400; color: var(--soft); }
+.st-text p { margin: 4px 0 0; font-size: 16px; line-height: 24px; color: var(--soft); transition: opacity var(--st-small) ease; }
+
+.st-row { position: absolute; left: 0; right: 0; top: 659px; height: 44px; display: flex; justify-content: center; transition: transform var(--st-panel) var(--st-move); }
+.st-act { position: relative; }
+.st-act > * { pointer-events: auto; }
+.st-chips { position: absolute; right: calc(100% + 24px); top: 4px; display: flex; gap: 8px; }
+.st-note { position: absolute; left: 0; right: 0; top: 709px; margin: 0; text-align: center; font-size: 13px; line-height: 24px; color: var(--soft); transition: opacity var(--st-small) ease; }
+
+/* A tune panel sits between the button and the tool line: the words make room, the button moves up and stays usable. */
+.st-ui[data-open="tune"] :is(.st-cap, .st-note) { opacity: 0; }
+.st-ui[data-open="tune"] .st-note { visibility: hidden; }
+.st-ui[data-open="tune"] .st-row { transform: translateY(-100px); }
+.st-ui[data-open="side"] .st-text p { opacity: 0; }
+
+/* Controls */
+.st-btn, .st-tool, .st-chip, .st-opt, .st-dot-opt, .st-switch, .st-link {
+  box-sizing: border-box; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: default; pointer-events: auto;
+  transition: transform var(--st-press) var(--st-out), background-color var(--st-small) ease;
+}
+:is(.st-btn, .st-tool, .st-chip, .st-opt, .st-dot-opt, .st-link):active { transform: scale(.97); }
+:is(.st-ui, .st-keep) :is(button, [tabindex]):focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; }
+.st-panel:focus { outline: 0; }
+
+.st-btn { position: relative; height: 32px; padding: 0 16px; border-radius: 6px; background: rgb(255 255 255 / .1); font: 600 13px/20px var(--st-text-font); white-space: nowrap; }
+.st-btn.st-main { height: 44px; padding: 0 32px; border-radius: 8px; background: var(--st-accent); color: var(--st-on); font-size: 16px; transition: transform var(--st-press) var(--st-out); }
+.st-btn.st-plain { height: 44px; padding: 0 24px; border-radius: 8px; font-size: 16px; }
+.st-now { display: flex; align-items: center; gap: 8px; height: 44px; margin: 0; font: 600 16px/24px var(--st-text-font); white-space: nowrap; }
+.st-now .icon { color: var(--st-accent); }
+.st-ui [hidden], .st-keep[hidden] { display: none; }
+.st-link { color: var(--text); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; margin-left: 8px; }
+
+.st-chip { position: relative; width: 64px; height: 36px; border-radius: 6px; background-size: cover; background-position: center; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
+.st-chip[aria-checked="true"] { box-shadow: 0 0 0 2px var(--st-accent); }
+.st-tip { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; padding: 0 8px; border-radius: 6px; background: var(--raise); box-shadow: 0 0 0 1px var(--edge); font: 400 12px/18px var(--st-small-font); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--st-small) ease; }
+.st-chip:focus-visible .st-tip { opacity: 1; }
+
+/* The tool line */
+.st-tools { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 60px; padding: 0 16px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: var(--band); pointer-events: auto; }
+.st-tunes { display: flex; gap: 4px; }
+.st-tool { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 44px; padding: 0 12px; border-radius: 8px; white-space: nowrap; }
+.st-tool b { font: 400 13px/18px var(--st-text-font); }
+.st-tool small { display: flex; align-items: center; gap: 6px; font: 400 12px/16px var(--st-small-font); color: var(--soft); }
+.st-tool[data-changed] small { color: var(--st-accent); font-weight: 600; }
+.st-tool[aria-expanded="true"] { background: rgb(255 255 255 / .11); }
+.st-undo { justify-self: start; flex-direction: row; gap: 12px; }
+.st-undo span { display: grid; justify-items: start; }
+.st-cost { justify-self: end; align-items: flex-end; }
+.st-dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--dot, var(--st-accent)); }
+
+/* Panels grow out of the button that opened them */
+.st-panel { position: absolute; bottom: 68px; box-sizing: border-box; padding: 12px 16px 16px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--edge), 0 20px 56px rgb(0 0 0 / .5); pointer-events: auto; opacity: 0; transform: translateY(8px) scale(.94); transition: opacity var(--st-small) var(--st-out), transform var(--st-small) var(--st-out); }
+.st-panel.in { opacity: 1; transform: none; transition-duration: var(--st-panel); }
+.st-panel p { margin: 0; font-size: 13px; line-height: 18px; color: var(--soft); }
+.st-panel h3 { margin: 0; font: 600 16px/24px var(--st-text-font); }
+
+.st-seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), var(--w)); margin-top: 12px; padding: 3px; border-radius: 8px; background: rgb(0 0 0 / .32); }
+.st-thumb { position: absolute; left: 3px; top: 3px; bottom: 3px; width: var(--w); border-radius: 5px; background: var(--st-accent); transform: translateX(calc(var(--i) * 100%)); transition: transform var(--st-small) var(--st-move); }
+.st-opt { position: relative; height: 32px; border-radius: 5px; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.st-opt[aria-checked="true"] { color: var(--st-on); font-weight: 600; }
+
+.st-dots { display: grid; grid-template-columns: 96px repeat(5, 60px); margin: 8px -4px -4px; }
+.st-dot-opt { display: grid; justify-items: center; gap: 8px; padding: 4px 0; border-radius: 6px; font: 400 12px/16px var(--st-small-font); color: var(--soft); }
+.st-dot-opt i { position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--dot) center / cover; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }
+.st-dot-opt i u { position: absolute; inset: 7px; border-radius: 50%; background: var(--own); box-shadow: 0 0 0 1.5px rgb(0 0 0 / .45); }
+.st-dot-opt[aria-checked="true"] { color: var(--text); font-weight: 600; }
+.st-dot-opt[aria-checked="true"] i { box-shadow: 0 0 0 2px var(--raise), 0 0 0 4px var(--st-accent); }
+
+.st-panel-switch { width: 348px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 24px; padding: 16px; }
+.st-switch { position: relative; width: 44px; height: 24px; border-radius: 12px; background: rgb(0 0 0 / .32); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--st-ground) 45%, white); transition: none; }
+.st-switch i { position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); transition: transform var(--st-small) var(--st-move); }
+.st-switch[aria-checked="true"] { background: var(--st-accent); box-shadow: none; }
+.st-switch[aria-checked="true"] i { background: var(--st-on); transform: translateX(20px); }
+
+/* What it costs */
+.st-panel-cost { width: 372px; padding: 16px 20px 20px; }
+.st-panel-cost table { width: 100%; margin-top: 16px; table-layout: fixed; border-collapse: collapse; font-size: 13px; line-height: 20px; }
+.st-panel-cost :is(th, td) { padding: 0; text-align: right; font-weight: 400; white-space: nowrap; }
+.st-panel-cost :is(th:first-child, .st-from) { text-align: left; }
+.st-panel-cost th:nth-child(1) { width: 116px; } .st-panel-cost th:nth-child(2) { width: 60px; } .st-panel-cost th:nth-child(3) { width: 72px; }
+.st-panel-cost thead th { padding-bottom: 8px; font: 400 12px/16px var(--st-small-font); color: var(--soft); }
+.st-panel-cost tbody :is(th, td) { transition: opacity var(--st-small) ease; }
+.st-panel-cost .st-from { padding-bottom: 12px; font: 400 12px/16px var(--st-small-font); color: var(--soft); }
+.st-panel-cost tbody[data-wait] :is(th, td) { opacity: .4; }
+.st-panel-cost tfoot tr:first-child :is(th, td) { padding-top: 12px; border-top: 1px solid var(--edge); font-weight: 600; }
+.st-panel-cost tfoot tr:last-child { color: var(--soft); }
+.st-foot { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.st-foot small { font: 400 12px/16px var(--st-small-font); color: var(--soft); }
+.st-measure { overflow: hidden; }
+.st-measure i { position: absolute; inset: 0; background: rgb(255 255 255 / .16); transform: scaleX(0); transform-origin: 0 50%; }
+.st-measure span { position: relative; }
+
+/* The way back */
+.st-panel-back { width: 360px; padding: 16px 20px 20px; }
+.st-list { max-height: 448px; margin: 8px -12px 0 -4px; padding: 0 12px 0 4px; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.st-list li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 12px; height: 44px; }
+.st-list .icon { color: var(--soft); }
+.st-list b { display: block; font: 400 13px/18px var(--st-text-font); }
+.st-list small { display: flex; align-items: center; gap: 6px; font: 400 12px/16px var(--st-small-font); color: var(--soft); }
+.st-list .st-btn { height: 28px; padding: 0 12px; font-weight: 400; }
+.st-last { margin-top: 12px !important; font-family: var(--st-small-font); font-size: 12px !important; line-height: 16px !important; }
+
+/* The question. It stands where the button was, while the window stays folded so that the new look can be seen. */
+.st-keep { position: fixed; z-index: 40; box-sizing: border-box; width: 720px; height: 120px; display: grid; grid-template-columns: 52px 1fr auto auto; align-items: center; column-gap: 12px; padding: 0 32px; border-radius: 12px; background: var(--st-ground); box-shadow: 0 0 0 1px var(--edge), 0 24px 72px rgb(0 0 0 / .6); opacity: 0; transform: translateY(12px) scale(.96); transition: opacity var(--st-small) var(--st-out), transform var(--st-small) var(--st-out), --st-ground 240ms ease, --st-accent 240ms ease; }
+.st-keep.in { opacity: 1; transform: none; transition-duration: var(--st-panel); }
+.st-count { display: grid; justify-items: center; color: var(--st-accent); }
+.st-count b { font: 600 40px/40px var(--st-display-font); letter-spacing: -.02em; }
+.st-count span { font: 400 12px/16px var(--st-small-font); color: var(--soft); }
+.st-ask { padding-left: 12px; }
+.st-ask h2 { margin: 0; font: 600 28px/36px var(--st-display-font); letter-spacing: -.01em; }
+.st-ask p { margin: 0; font-size: 14px; line-height: 20px; color: var(--soft); }
+
+@media (hover: hover) and (pointer: fine) {
+  .st-item[aria-selected="false"]:hover .st-shade i { opacity: .2; }
+  .st-btn:hover { background: rgb(255 255 255 / .16); }
+  .st-btn.st-main:hover { background: color-mix(in oklab, var(--st-accent) 84%, white); }
+  .st-tool:hover { background: rgb(255 255 255 / .07); }
+  .st-tool[aria-expanded="true"]:hover { background: rgb(255 255 255 / .11); }
+  .st-opt[aria-checked="false"]:hover { background: rgb(255 255 255 / .08); }
+  .st-dot-opt:hover { color: var(--text); }
+  .st-link:hover { text-decoration-color: currentColor; }
+  .st-chip:hover .st-tip { opacity: 1; }
+}
+.st-measure[aria-disabled="true"], .st-measure[aria-disabled="true"]:hover { background: rgb(255 255 255 / .06); transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-row, .st-thumb, .st-switch i { transition: none; }
+  .st-panel, .st-keep { transform: none; }
+  .st-panel, .st-panel.in, .st-keep, .st-keep.in { transition: opacity 120ms ease; }
+  :is(.st-btn, .st-tool, .st-chip, .st-opt, .st-dot-opt, .st-link):active { transform: none; }
+}

@@ -1,0 +1,266 @@
+{
+  "when": "2026-12-25 23:21",
+  "stoppedEarly": false,
+  "rows": [
+    {
+      "App": "simple",
+      "Situation": "in front",
+      "PicturesPerSecond": 21.3,
+      "AppDrawsPerSecond": 21.4,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "simple",
+      "Situation": "covered by a normal window",
+      "PicturesPerSecond": 21,
+      "AppDrawsPerSecond": 21.3,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "simple",
+      "Situation": "covered by our canvas window",
+      "PicturesPerSecond": 21.3,
+      "AppDrawsPerSecond": 21.3,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "simple",
+      "Situation": "minimized",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 21.3,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "simple",
+      "Situation": "off the screen",
+      "PicturesPerSecond": 3.3,
+      "AppDrawsPerSecond": 21.3,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "slow"
+    },
+    {
+      "App": "simple",
+      "Situation": "parked, 2 pixels visible",
+      "PicturesPerSecond": 3.7,
+      "AppDrawsPerSecond": 21.3,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "slow"
+    },
+    {
+      "App": "simple",
+      "Situation": "parked, 1 pixel visible",
+      "PicturesPerSecond": 3.7,
+      "AppDrawsPerSecond": 21.3,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "slow"
+    },
+    {
+      "App": "simple",
+      "Situation": "hidden",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "800x500",
+      "Result": "frozen"
+    },
+    {
+      "App": "simple",
+      "Situation": "cloaked by its own app",
+      "PicturesPerSecond": 21,
+      "AppDrawsPerSecond": 21.4,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "simple",
+      "Situation": "on the other virtual desktop",
+      "PicturesPerSecond": 21.3,
+      "AppDrawsPerSecond": 21.3,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "edge",
+      "Situation": "in front",
+      "PicturesPerSecond": 85.3,
+      "AppDrawsPerSecond": 280,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "edge",
+      "Situation": "covered by a normal window",
+      "PicturesPerSecond": 0.3,
+      "AppDrawsPerSecond": 0,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "edge",
+      "Situation": "covered by our canvas window",
+      "PicturesPerSecond": 82.8,
+      "AppDrawsPerSecond": 279.4,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "edge",
+      "Situation": "minimized",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "edge",
+      "Situation": "off the screen",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "edge",
+      "Situation": "parked, 2 pixels visible",
+      "PicturesPerSecond": 84.9,
+      "AppDrawsPerSecond": 281,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "edge",
+      "Situation": "parked, 1 pixel visible",
+      "PicturesPerSecond": 85.2,
+      "AppDrawsPerSecond": 281.1,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "edge",
+      "Situation": "hidden",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "800x500",
+      "Result": "frozen"
+    },
+    {
+      "App": "firefox",
+      "Situation": "in front",
+      "PicturesPerSecond": 84.1,
+      "AppDrawsPerSecond": 280,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "firefox",
+      "Situation": "covered by a normal window",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "firefox",
+      "Situation": "covered by our canvas window",
+      "PicturesPerSecond": 85,
+      "AppDrawsPerSecond": 279.5,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "786x493",
+      "Result": "live"
+    },
+    {
+      "App": "firefox",
+      "Situation": "minimized",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "firefox",
+      "Situation": "off the screen",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0.5,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "firefox",
+      "Situation": "parked, 2 pixels visible",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0.5,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "firefox",
+      "Situation": "parked, 1 pixel visible",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 0.5,
+      "Look": "picture",
+      "PageSaysItIs": "hidden",
+      "SourceSize": "786x493",
+      "Result": "frozen"
+    },
+    {
+      "App": "firefox",
+      "Situation": "hidden",
+      "PicturesPerSecond": 0,
+      "AppDrawsPerSecond": 280.8,
+      "Look": "picture",
+      "PageSaysItIs": "visible",
+      "SourceSize": "800x500",
+      "Result": "frozen"
+    }
+  ]
+}

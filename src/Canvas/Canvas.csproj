@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>JarvisDesktop.Canvas</AssemblyName><RootNamespace>JarvisDesktop.Canvas</RootNamespace></PropertyGroup>
+</Project>

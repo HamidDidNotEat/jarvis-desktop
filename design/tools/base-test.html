@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Shared base, test page</title><link rel="stylesheet" href="../shared/desk.css">
+<style>body{overflow:auto;background:#2a2d2f}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:14px}.g>div>div{aspect-ratio:16/9;border-radius:6px}.g p{margin:6px 0 0;color:#ddd;font:13px "Segoe UI Variable Text"}</style><div class="g"></div>
+<script src="../shared/icons.js"></script><script src="../shared/data.js"></script><script src="../shared/desk.js"></script><script src="../shared/app.js"></script>
+<script>const g=document.querySelector('.g');const add=(l,t,o)=>{g.insertAdjacentHTML('beforeend','<div><div></div><p></p></div>');const e=g.lastChild;Desk.mount(e.firstChild,l,o);e.lastChild.textContent=t};
+for(const v of['forest','city','grey']){App.state.variant.monolith=v;const l=App.look('monolith');const c=App.cost(l);add(l,`${l.name}, ${l.variantName}: ${c.verdict}. ${c.line}`)}
+for(const id of['saturn','workbench','lean','mywindows']){const l=App.look(id),c=App.cost(l);add(l,`${l.name}: ${c.verdict}. ${c.line} CPU ${App.signed(c.diff.cpu,'%')}, card ${App.signed(c.diff.card,'%')}`)}
+document.body.insertAdjacentHTML('beforeend','<div style="padding:14px;color:#eee;display:flex;flex-wrap:wrap;gap:12px">'+icon.names.map(n=>`<span style="display:grid;justify-items:center;font:10px Segoe UI;gap:3px">${icon(n,26)}${n}</span>`).join('')+'</div>')</script></html>

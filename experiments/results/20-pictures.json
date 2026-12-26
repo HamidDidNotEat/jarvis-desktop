@@ -1,0 +1,203 @@
+{
+  "none": {
+    "view": {
+      "pictures": 0,
+      "moving": false,
+      "seconds": 9,
+      "stoppedEarly": false,
+      "framesPerSecond": 279.8,
+      "msBetweenFrames": {
+        "middle": 3.57,
+        "worst1percent": 4.03,
+        "worst": 4.59
+      },
+      "msToMoveAllPictures": {
+        "middle": 0,
+        "worst1percent": 0
+      },
+      "ourCpuPercent": 0
+    },
+    "meter": {
+      "label": "now",
+      "when": "2026-12-25 23:33:08",
+      "seconds": 6,
+      "memoryInUseGB": 15.15,
+      "programs": 329,
+      "parts": [
+        {
+          "Part": "Wallpaper Engine",
+          "Programs": 2,
+          "MemoryMB": 161.8,
+          "CpuPercent": 0.54,
+          "GpuPercent": 21.59
+        },
+        {
+          "Part": "Windows drawing (dwm)",
+          "Programs": 1,
+          "MemoryMB": 66.1,
+          "CpuPercent": 0.58,
+          "GpuPercent": 0.24
+        },
+        {
+          "Part": "Explorer",
+          "Programs": 2,
+          "MemoryMB": 205.2,
+          "CpuPercent": 0.02,
+          "GpuPercent": 0
+        }
+      ],
+      "totalCpuPercent": 5.17,
+      "self": {
+        "memoryMB": 29.9,
+        "cpuMilliseconds": 46.9,
+        "snapshotMs": 8.1
+      },
+      "card": {
+        "percentShown": 30.6,
+        "clockMHz": 688,
+        "maxClockMHz": 2100,
+        "watts": 44,
+        "percentOfFullSpeed": 9.1,
+        "last": {
+          "percentShown": 37,
+          "clockMHz": 480,
+          "watts": 43.8
+        }
+      }
+    }
+  },
+  "still": {
+    "view": {
+      "pictures": 20,
+      "moving": false,
+      "seconds": 9,
+      "stoppedEarly": false,
+      "framesPerSecond": 279.6,
+      "msBetweenFrames": {
+        "middle": 3.56,
+        "worst1percent": 4.76,
+        "worst": 6.75
+      },
+      "msToMoveAllPictures": {
+        "middle": 0.67,
+        "worst1percent": 1.01
+      },
+      "ourCpuPercent": 0.26
+    },
+    "meter": {
+      "label": "now",
+      "when": "2026-12-25 23:33:17",
+      "seconds": 6,
+      "memoryInUseGB": 15.04,
+      "programs": 330,
+      "parts": [
+        {
+          "Part": "Wallpaper Engine",
+          "Programs": 2,
+          "MemoryMB": 161.8,
+          "CpuPercent": 0.62,
+          "GpuPercent": 19.03
+        },
+        {
+          "Part": "Windows drawing (dwm)",
+          "Programs": 1,
+          "MemoryMB": 66.4,
+          "CpuPercent": 1.82,
+          "GpuPercent": 2.17
+        },
+        {
+          "Part": "Explorer",
+          "Programs": 2,
+          "MemoryMB": 205,
+          "CpuPercent": 0.06,
+          "GpuPercent": 0
+        }
+      ],
+      "totalCpuPercent": 7.5,
+      "self": {
+        "memoryMB": 29.8,
+        "cpuMilliseconds": 31.2,
+        "snapshotMs": 8.2
+      },
+      "card": {
+        "percentShown": 31.1,
+        "clockMHz": 724,
+        "maxClockMHz": 2100,
+        "watts": 44.3,
+        "percentOfFullSpeed": 10.3,
+        "last": {
+          "percentShown": 38,
+          "clockMHz": 555,
+          "watts": 44.4
+        }
+      }
+    }
+  },
+  "moving": {
+    "view": {
+      "pictures": 20,
+      "moving": true,
+      "seconds": 9,
+      "stoppedEarly": false,
+      "framesPerSecond": 164.9,
+      "msBetweenFrames": {
+        "middle": 6.91,
+        "worst1percent": 9.98,
+        "worst": 11.8
+      },
+      "msToMoveAllPictures": {
+        "middle": 0.95,
+        "worst1percent": 2.32
+      },
+      "ourCpuPercent": 0.15
+    },
+    "meter": {
+      "label": "now",
+      "when": "2026-12-25 23:33:27",
+      "seconds": 6,
+      "memoryInUseGB": 14.99,
+      "programs": 330,
+      "parts": [
+        {
+          "Part": "Wallpaper Engine",
+          "Programs": 2,
+          "MemoryMB": 162.2,
+          "CpuPercent": 0.58,
+          "GpuPercent": 11.43
+        },
+        {
+          "Part": "Windows drawing (dwm)",
+          "Programs": 1,
+          "MemoryMB": 65.8,
+          "CpuPercent": 4.27,
+          "GpuPercent": 5.3
+        },
+        {
+          "Part": "Explorer",
+          "Programs": 2,
+          "MemoryMB": 205,
+          "CpuPercent": 0.02,
+          "GpuPercent": 0
+        }
+      ],
+      "totalCpuPercent": 13.09,
+      "self": {
+        "memoryMB": 29.9,
+        "cpuMilliseconds": 46.9,
+        "snapshotMs": 8.4
+      },
+      "card": {
+        "percentShown": 37.9,
+        "clockMHz": 1286,
+        "maxClockMHz": 2100,
+        "watts": 46.9,
+        "percentOfFullSpeed": 23,
+        "last": {
+          "percentShown": 36,
+          "clockMHz": 1395,
+          "watts": 48.2
+        }
+      }
+    }
+  }
+}

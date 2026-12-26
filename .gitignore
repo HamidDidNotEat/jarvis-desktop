@@ -1,0 +1,7 @@
+# built files and downloaded packages: they can always be made again
+.packages/
+artifacts/
+bin/
+obj/
+*.user
+design/directions-single.html
