@@ -14,7 +14,7 @@ public static partial class Looks
     ];
     public static readonly Wall[] Walls =
     [
-        new("forest", "Forest", 0x9DBD94, 0x10200C, 0x182C0F, 0x0E160B, 45),
+        new("forest", "Forest", 0x9DBD94, 0x10200C, 0x182C0F, 0x0E160B, 58),
         new("city", "Blue city", 0xA0BAF4, 0x0D1A3D, 0x182B62, 0x0B1127, 40),
         new("grey", "Grey forest", 0xEEEEEE, 0x1C1C1B, 0x4C4A49, 0x161716, 46),
         new("saturn", "Saturn", 0xE2CFA6, 0x241D0F, 0x141210, 0x0D0C0A, 60),

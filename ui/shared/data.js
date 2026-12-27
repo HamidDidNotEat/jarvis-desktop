@@ -1,10 +1,10 @@
 // What the window shows. Everything a design needs to know is here, so that no design invents its own facts.
-// Numbers: measured on 25 and 27 December 2026. Inside the app, native.js puts the facts of this PC in their place.
+// Inside the app, native.js puts the facts of this PC in their place.
 window.DATA = {
   pc: { memoryGB: 32, screens: [{ name: 'Second screen', note: 'left' }, { name: 'Main screen', note: 'right, main' }], engine: true, terminal: true },
   // The wallpapers. Each one brings its own colors. veil = how dark the glass has to be over it, so that white text stays readable on its brightest spot
   walls: {
-    forest: { name: 'Forest', accent: '#9dbd94', on: '#10200c', tint: '24 44 15', ground: '#0e160b', veil: 45 },
+    forest: { name: 'Forest', accent: '#9dbd94', on: '#10200c', tint: '24 44 15', ground: '#0e160b', veil: 58 },
     city: { name: 'Blue city', accent: '#a0baf4', on: '#0d1a3d', tint: '24 43 98', ground: '#0b1127', veil: 40 },
     grey: { name: 'Grey forest', accent: '#eeeeee', on: '#1c1c1b', tint: '76 74 73', ground: '#161716', veil: 46 },
     saturn: { name: 'Saturn', accent: '#e2cfa6', on: '#241d0f', tint: '20 18 16', ground: '#0d0c0a', veil: 60 },
@@ -28,10 +28,10 @@ window.DATA = {
   ],
   // The parts that cost something. memory in MB, cpu in %, card = % of the graphics card's full speed
   parts: {
-    bars: { name: 'Bar and dock', does: 'Drawn by this app', memory: 10, cpu: 0.01, card: 0, from: 'measured on this PC' },
-    app: { name: 'This app', does: 'Waits in the background', memory: 6, cpu: 0, card: 0, from: 'measured on this PC' },
-    wallpaper: { name: 'Wallpaper Engine', does: 'Your moving wallpaper', memory: 163, cpu: 0.55, card: 5, from: 'measured on this PC' },
-    windows: { name: 'Windows itself', does: 'Draws every window', memory: 63, cpu: 0.65, card: 0.2, from: 'measured on this PC' }
+    bars: { name: 'Bar and dock', does: 'Drawn by this app', memory: 10, cpu: 0.01, card: 0, from: 'measured on 27 December 2026' },
+    app: { name: 'This app', does: 'Waits in the background', memory: 6, cpu: 0, card: 0, from: 'measured on 27 December 2026' },
+    wallpaper: { name: 'Wallpaper Engine', does: 'Your moving wallpaper', memory: 163, cpu: 0.55, card: 5, from: 'measured on 27 December 2026' },
+    windows: { name: 'Windows itself', does: 'Draws every window', memory: 63, cpu: 0.65, card: 0.2, from: 'measured on 27 December 2026' }
   },
   // What can be tuned. "part" says which part of the desktop it belongs to (also the data-part on the preview).
   tunes: [

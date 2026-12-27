@@ -23,12 +23,17 @@ sealed class WindowHost(string uiFolder, string dataFolder)
     public bool IsOpen => _hwnd != 0;
     public nint Hwnd => _hwnd;
 
-    public async void Open(string ground = "#101113")
+    public void Open(string ground = "#101113")
     {
         if (IsOpen) { if (IsIconic(_hwnd)) ShowWindow(_hwnd, 9); SetForegroundWindow(_hwnd); return; }
+        try { CreateFrame(ground); MakeView(ground); } catch (Exception e) { Log.Write("The window could not be opened: " + e); Close(); }
+    }
+    int _again;
+    /// <summary>Puts the page into the frame. Also used when the browser part has ended by itself: twice it is simply started again.</summary>
+    async void MakeView(string ground)
+    {
         try
         {
-            CreateFrame(ground);
             string arguments = "--disable-background-networking --disable-component-update --disable-sync --no-pings";
 #if DEBUG
             if (TestPort > 0) arguments += $" --remote-debugging-port={TestPort} --remote-debugging-address=127.0.0.1";
@@ -40,9 +45,8 @@ sealed class WindowHost(string uiFolder, string dataFolder)
             if (!IsOpen) { view.Close(); return; }
             _view = view; Prepare(view, ground); Fit(); view.CoreWebView2.Navigate(Start);
         }
-        catch (Exception e) { Log.Write("The window could not be opened: " + e); Close(); }
+        catch (Exception e) { Log.Write("The page could not be opened: " + e); if (IsOpen && _again < 2) { _again++; await Task.Delay(700); if (IsOpen) MakeView(ground); } else Close(); }
     }
-
     void CreateFrame(string ground)
     {
         _open = this; _ground = CreateSolidBrush(BgrOf(ground)); var inst = GetModuleHandle(0);
@@ -74,7 +78,11 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith($"https://{Pictures}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Write("Refused to load " + e.Request.Uri); } };
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith($"https://{Site}/", StringComparison.Ordinal)) OnMessage?.Invoke(e.WebMessageAsJson); };
-        web.ProcessFailed += (_, e) => { Log.Write("WebView2 stopped: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Close(); };
+        web.ProcessFailed += async (_, e) =>
+        {
+            Log.Write("WebView2 stopped: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) { web.Reload(); return; } if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
+            _view = null; if (_again++ >= 2) { Close(); return; } await Task.Delay(500); if (IsOpen) MakeView(ground);
+        };
     }
 
     public void Send(string json) { try { _view?.CoreWebView2.PostWebMessageAsJson(json); } catch (InvalidOperationException) { } }

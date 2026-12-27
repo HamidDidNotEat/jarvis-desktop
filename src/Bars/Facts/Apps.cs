@@ -61,7 +61,7 @@ public static unsafe partial class Apps
                 void* plain; uint got; if (((delegate* unmanaged<void*, uint, void**, uint*, int>)Table(all)[3])(all, 1, &plain, &got) != 0 || got == 0) break; void* item = As(plain, Item); Release(ref plain); if (item == null) continue;
                 string? name = NameOf(item), id = Property(item, IdKey), target = Property(item, TargetKey); Release(ref item); if (name == null || id == null) continue; string kind = target == null ? "" : Path.GetExtension(target).ToLowerInvariant();
                 if (kind is ".url" or ".html" or ".htm" or ".chm" or ".txt" or ".pdf" or ".rtf" or ".ini" or ".hlp" || Leftover().IsMatch(name) || target != null && Leftover().IsMatch(Path.GetFileName(target)) || id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;      // web pages, manuals and uninstallers are no programs
-                string about = kind == ".exe" ? "Program" : kind is ".msc" or ".cpl" ? "Windows tool" : target != null && Directory.Exists(target) ? "Folder" : "App"; int pin = pins.FindIndex(p => Is(p.Id, id) || target != null && Is(p.Exe, target));
+                string about = kind == ".exe" ? "Program" : kind is ".msc" or ".cpl" ? "Windows tool" : target != null && Directory.Exists(target) ? "Folder" : "App"; int pin = pins.FindIndex(p => Is(p.Id, id) || target != null && Is(p.Exe, target) && !Is(p.Id, ExplorerId));
                 list.Add((name, @"shell:AppsFolder\" + id, about, Math.Min(500, used.GetValueOrDefault(id)) + (pin < 0 ? 0 : 1000 - pin), kind == ".exe" ? target : null));   // what is pinned to the taskbar comes first
             }
         }
