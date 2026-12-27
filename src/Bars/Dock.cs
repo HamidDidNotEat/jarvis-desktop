@@ -7,7 +7,7 @@ namespace JarvisDesktop.Bars;
 sealed class Dock(Bars all, bool side) : Sheet(side ? -1 : 0, side ? 0 : 1)
 {
     sealed class Item(AppEntry app, bool pinned) { public readonly AppEntry App = app; public readonly bool Pinned = pinned; public List<nint> Windows = []; public bool Active, Calls; public double Hop = -1; public Box Place; }
-    readonly List<Item> _items = []; readonly Dictionary<nint, AppEntry?> _owners = []; Item? _over, _down; Picture? _glass; Box _glassAt; (int, int, int, int, uint)? _glassOf; double _small = 1; nint _front; bool _hopping;
+    readonly List<Item> _items = []; readonly Dictionary<nint, AppEntry?> _owners = []; Item? _over, _down; Picture? _glass; Box _glassAt; (int, int, int, int, uint)? _glassOf; double _small = 1; nint _front; bool _hopping, _logged;
     float U(double n) => (float)(n * all.Unit * _small); int IconSize => (int)MathF.Round(U(37)); protected override int Margin => side ? 0 : (int)U(12);
     public int Count => _items.Count; public int Open => _items.Count(i => i.Windows.Count > 0); public bool Ready => _items.All(i => all.Icons.Get(i.App.Target, IconSize) != null);
 
@@ -36,7 +36,7 @@ sealed class Dock(Bars all, bool side) : Sheet(side ? -1 : 0, side ? 0 : 1)
         int w, h, x, y;
         if (side) { x = m.Left; y = m.Top + (int)(all.Style.Bar switch { "strip" => 34 * all.Unit, "corners" => 70 * all.Unit, _ => 0 }); w = (int)(60 * all.Unit); h = work.Bottom - y; for (int i = 0; i < _items.Count; i++) _items[i].Place = Box.At(0, U(10) + i * U(54), w, U(54)); }
         else { w = (int)(n * U(60) + U(20)); h = (int)U(69); x = m.Left + (m.Width - w) / 2; y = work.Bottom - (int)(12 * all.Unit) - h; for (int i = 0; i < _items.Count; i++) _items[i].Place = Box.At(U(10) + i * U(60), (h - U(58)) / 2, U(60), U(58)); }
-        Show(new() { Left = x, Top = y, Right = x + w, Bottom = y + h }); all.Icons.Fetch();
+        Show(new() { Left = x, Top = y, Right = x + w, Bottom = y + h }); if (!_logged) { _logged = true; Log.Write($"Dock: window created on screen {m.Left},{m.Top} {m.Width}x{m.Height}, rectangle {x},{y} {w}x{h}, scale {all.Unit * _small:0.00}"); } all.Icons.Fetch();
     }
 
     protected override void Paint(Paper p)
@@ -71,16 +71,16 @@ sealed class Dock(Bars all, bool side) : Sheet(side ? -1 : 0, side ? 0 : 1)
             var lines = new List<Menu.Line> { new("plus", i.Windows.Count == 0 ? "Open" : "Open a new window", () => Start(i)) }; if (i.Windows.Count > 0) lines.Add(new("close", i.Windows.Count == 1 ? "Close" : $"Close all {i.Windows.Count} windows", () => { foreach (nint h in i.Windows) PostMessage(h, 0x10, 0, 0); }));
             all.Ask(all.Main, Spot(i), true, i.App.Name, [.. lines]); return;
         }
-        if (button == 2 || i.Windows.Count == 0) { Start(i); return; }
-        if (all.FlyTo(i.Windows[0])) return; if (i.Active && i.Windows.Count == 1) { ShowWindowAsync(i.Windows[0], 6); return; }                                         // like the Windows taskbar: a click on the app in front puts it away
-        nint to = i.Active ? i.Windows[^1] : i.Windows[0]; if (IsIconic(to)) ShowWindowAsync(to, 9); if (!Hidden) SetForegroundWindow(to);   // more than one window: each click takes the next one
+        if (button == 2 || i.Windows.Count == 0) { Log.Write($"Dock: click start {Path.GetFileName(i.App.Target)}"); Start(i); return; }
+        if (all.FlyTo(i.Windows[0])) { Log.Write($"Dock: click brought {Path.GetFileName(i.App.Target)} into canvas view"); return; } if (i.Active && i.Windows.Count == 1) { bool ok = ShowWindowAsync(i.Windows[0], 6); Log.Write($"Dock: click minimized {Path.GetFileName(i.App.Target)}, result {ok}"); return; }                                         // like the Windows taskbar: a click on the app in front puts it away
+        nint to = i.Active ? i.Windows[^1] : i.Windows[0]; if (IsIconic(to)) ShowWindowAsync(to, 9); bool front = Hidden || SetForegroundWindow(to); Log.Write($"Dock: click brought {Path.GetFileName(i.App.Target)} to front, result {front}");   // more than one window: each click takes the next one
     }
     void Start(Item i)
     {
         string target = i.App.Target.Length > 0 ? i.App.Target : i.App.Exe ?? ""; if (Hidden) { Bars.Report("Would start " + target.Length + " letters"); return; }
-        Apps.Start(target); if (Response <= 0) return;
+        Apps.Start(target); Log.Write($"Dock: start requested for {Path.GetFileName(target)}"); if (Response <= 0) return;
         i.Hop = 0; if (!_hopping) { _hopping = true; Frames.Add(Jump); Bars.Wake(); }                                                       // one small jump: "I heard you", because some programs need a moment
     }
     bool Jump(double dt) { bool any = false; foreach (var i in _items) if (i.Hop >= 0) { i.Hop += dt; if (i.Hop > .96) i.Hop = -1; else any = true; } Refresh(); if (!any) _hopping = false; return any; }
-    public override void Dispose() { Frames.Forget(Jump); base.Dispose(); _glass?.Dispose(); _glass = null; }
+    public override void Dispose() { Log.Write($"Dock: window removed, rectangle {Place.Left},{Place.Top} {Place.Width}x{Place.Height}, scale {all.Unit * _small:0.00}"); Frames.Forget(Jump); base.Dispose(); _glass?.Dispose(); _glass = null; }
 }

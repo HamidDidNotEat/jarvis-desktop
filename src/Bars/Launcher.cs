@@ -39,16 +39,16 @@ sealed class Launcher : Sheet
     }
     public void Open(Stage at)
     {
-        if (_open) { Close(true); return; } (_at, _text, _open, _whole, _before) = (at, "", true, false, GetForegroundWindow()); _list.Load(); if (_list.Old) Renew(); _glass?.Dispose(); _glass = null;
+        if (_open) { Close(true); return; } (_at, _text, _open, _whole, _before) = (at, "", true, false, GetForegroundWindow()); _list.Load(); Log.Write($"Launcher: opened by keyboard or click, list age {(DateTime.UtcNow - _list.Written).TotalMinutes:0.0} minutes"); if (_list.Old) Renew(); _glass?.Dispose(); _glass = null;
         int w = (int)U(660), h = (int)(RowTop + Rows * RowHeight + U(10)); var m = at.Screen; int below = _all.OwnEdge || !at.Main ? m.Bottom : at.Work.Bottom, x = m.Left + (m.Width - w) / 2, y = below - (int)U(12) - h; Find(new() { Left = x, Top = y, Right = x + w, Bottom = y + h });
         Come(true); if (!Hidden) SetForegroundWindow(Hwnd); _all.Soon(1);
     }
     public void Close(bool back)
     {
-        if (!_open) return; _open = false; Come(false); if (back && !Hidden && IsWindow(_before)) SetForegroundWindow(_before); _list.Forget(); _found = []; _all.Soon(60);
+        if (!_open) return; _open = false; Log.Write($"Launcher: closed {(back ? "by Escape or choice" : "by click outside")}, typed characters {_text.Length}, results {_found.Count}"); Come(false); if (back && !Hidden && IsWindow(_before)) SetForegroundWindow(_before); _list.Forget(); _found = []; _all.Soon(60);
     }
 
-    void Find(RECT? place = null) { _found = _list.Find(_text); (_chosen, _first, _over, _sure, _wheel) = (0, 0, -1, -1, 0); Show(place ?? Place); _icons.Fetch(); }
+    void Find(RECT? place = null) { _found = _list.Find(_text);  (_chosen, _first, _over, _sure, _wheel) = (0, 0, -1, -1, 0); Show(place ?? Place); _icons.Fetch(); }
     void Choose(int i, bool wrap = false)
     {
         if (_found.Count == 0) return; _chosen = wrap ? (i % _found.Count + _found.Count) % _found.Count : Math.Clamp(i, 0, _found.Count - 1); _sure = -1; if (_chosen < _first) _first = _chosen; if (_chosen >= _first + Rows) _first = _chosen - Rows + 1; Show(Place); _icons.Fetch();
@@ -80,7 +80,7 @@ sealed class Launcher : Sheet
 
     void Take(int i, bool administrator = false)
     {
-        if (i < 0 || i >= _found.Count || !_open) return; var f = _found[i]; if (f.Danger && _sure != i) { _chosen = _sure = i; Show(Place); return; } _list.Count(f); var before = _before; Close(f.Kind is Kind.Emoji or Kind.Command);
+        if (i < 0 || i >= _found.Count || !_open) return; var f = _found[i]; if (f.Danger && _sure != i) { _chosen = _sure = i; Show(Place); return; } Log.Write($"Launcher: choice {f.Kind} selected"); _list.Count(f); var before = _before; Close(f.Kind is Kind.Emoji or Kind.Command);
         if (Hidden && f.Target is not ("canvas" or "window")) { Bars.Report($"Would do {f.Kind} with {f.Target.Length} letters"); return; }
         switch (f.Kind)
         {

@@ -43,6 +43,7 @@ sealed class AppList(string folder)
     {
         _files = _emoji = null; try { _used = File.Exists(UsedFile) ? JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllBytes(UsedFile)) ?? [] : []; } catch (Exception e) when (e is JsonException or IOException) { Log.Quiet(e); _used = []; }
         try { _apps = !File.Exists(FileName) ? [] : [.. File.ReadLines(FileName).Select(l => l.Split('\t')).Where(l => l.Length == 4).DistinctBy(l => l[1]).Select(l => new Found(Kind.App, l[0], l[2], l[1], Used: int.Parse(l[3], CultureInfo.InvariantCulture) + 4 * _used.GetValueOrDefault(l[1])))]; } catch (IOException oops) { Log.Quiet(oops); _apps = []; }
+        Log.Write($"Launcher: loaded {_apps.Count} programs, file age {(DateTime.UtcNow - Written).TotalMinutes:0.0} minutes");
     }
     public void Forget() { _apps = []; _files = _emoji = null; }
     public void Count(Found f) { if (f.Kind != Kind.App) return; _used[f.Target] = _used.GetValueOrDefault(f.Target) + 1; try { Directory.CreateDirectory(folder); File.WriteAllBytes(UsedFile, JsonSerializer.SerializeToUtf8Bytes(_used)); } catch (IOException oops) { Log.Quiet(oops); } }

@@ -4,7 +4,7 @@ Status on 2026-12-27: complete (1.0.0). It waits for the user's test in the VM. 
 
 | Folder | What |
 |---|---|
-| `src\App` | The program `JarvisDesktop.exe`. `--background` = tray icon, hotkeys, canvas, bar, dock, launcher, look in use (16 MB). `--window` = second process with the page in WebView2, the messages and the meter. Short runs that do one thing and end: `--change` (changes Windows), `--own`, `--picture`, `--icons`, `--apps`, `--restore`, `--check`. `Real.cs` = corners and title colors, Wallpaper Engine, start with Windows, hotkeys |
+| `src\App` | The program `JarvisDesktop.exe`. `--background` = tray icon, hotkeys, canvas, bar, dock, launcher, look in use (16 MB). `--window` = second process with the page in WebView2, the messages and the meter. Short runs that do one thing and end: `--change` (changes Windows), `--own`, `--engine`, `--picture`, `--places`, `--icons`, `--apps`, `--restore`, `--report`, `--check`. `Real.cs` = corners and title colors, Wallpaper Engine, start with Windows, hotkeys |
 | `src\Core` | Which look is in use and the 15 seconds (`DeskState`), what a look is (`Look.cs`, `Looks.Data.cs` is made by `tools\looks.mjs`), the check of everything the page sends (`LookCheck`), meter |
 | `src\Core\Settings` | `Catalogue.cs` = everything the app may change in Windows. `Engine.cs` = saves the originals, changes, checks, puts back. `Live.cs` = what Windows has its own function for. `ChangeRun.cs` = the short run. `Photo.cs` = pictures and their colors. `CoreTest` tests all of it in a private registry file |
 | `src\Canvas` | All windows as live pictures, one camera per screen. `src\CanvasDemo` tests it |
@@ -24,6 +24,7 @@ Status on 2026-12-27: complete (1.0.0). It waits for the user's test in the VM. 
 - Corners and title colors: debug build, `--paint-test <folder> <canvas-demo.exe>`
 - Canvas: `canvas-demo --self-test` (math), `--hidden` (50 times, leftovers), `--picture <folder>`, `--real` (numbers with the real windows)
 - Bar, dock, launcher: `bars-demo --behave <canvas-demo.exe>`, `--launcher <folder> --type "fire"`, `--starts`, `--cycle` (memory), `--picture <folder> --look "island float" --wall <file.bmp>`
+- Whole app with a pretend Windows (debug build, nobody sees it): `node ui\tests\engine.mjs <JarvisDesktop.exe> <folder>` (pretend Wallpaper Engine), `node ui\tests\report.mjs <JarvisDesktop.exe> <folder>` (breaks things on purpose, checks that the report names every cause)
 - Page alone: `ui\index.html` in a browser (demo). `node ui\tests\hands.mjs --clicks`, then `--sizes`. Needs a browser with `--remote-debugging-port=9333` and an OLD profile folder (never a new one, see `..\APP-BRIEF.md` part 11)
 - For real, only in the VM: `JarvisDesktop.exe --check`
 
@@ -37,3 +38,9 @@ Status on 2026-12-27: complete (1.0.0). It waits for the user's test in the VM. 
 - The canvas never moves or changes a real window, stays closed while a full-screen program is in front, and is a tool window (`WS_EX_TOOLWINDOW`), so that browsers keep drawing under it
 - Nothing runs while nothing moves. Bar and dock do not draw while they are out of view
 - Nothing on the main thread may wait for Windows' shell: icons and the list of programs come from helper runs, programs are started on their own thread
+
+## The log and the report
+- `src\Core\Log.cs`: one file `log.txt` in the data folder (`%LOCALAPPDATA%\Jarvis Desktop`) for all processes, one line per event, with milliseconds. Blank = happened, `!` = not as it should be, `X` = error with its whole story. At 4 MB it becomes `log.old.txt`.
+- Write with `Log.Write / Warn / Error(text, e)`. An error the app can do without: `Log.Quiet(e)` (notes the place in the code, only the first three times). Functions of Windows: `Log.Ok(bool, "what")`, `Log.Hr(result, "what")` note the reason Windows gives. Never an empty `catch`.
+- Never in the log: window titles, typed text, lines per frame. At rest nothing is written (one line per hour).
+- `src\App\Report.cs` (`--report`): problems first, then Windows' event log, crash files, wanted and real settings, windows on the screen, this PC, our files, timeline. To the clipboard and to `reports\`. Only in a virtual machine it also takes a picture of the screens.

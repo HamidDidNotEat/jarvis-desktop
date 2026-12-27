@@ -38,8 +38,8 @@ sealed class Space : IDisposable
     /// <param name="edge">0 = left, 1 = top.</param>
     public Space(RECT screen, uint edge, int size, Action look)
     {
-        (_screen, _edge, _size, _look) = (screen, edge, size, look); var inst = GetModuleHandle(0); if (!_ready) { var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = Proc, Instance = inst, Name = Class }; RegisterClassEx(ref c); _ready = true; }
-        _hwnd = CreateWindowEx(ToolWindow | NoActivate, Class, "", Popup, 0, 0, 0, 0, 0, 0, inst, 0); if (_hwnd == 0) return; Open[_hwnd] = this; var d = Data(); d.Message = Told; if (SHAppBarMessage(0, ref d) == 0) { Bars.Report("Windows gave no strip for the bar"); return; } Take();
+        (_screen, _edge, _size, _look) = (screen, edge, size, look); var inst = GetModuleHandle(0); if (!_ready) { var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = Proc, Instance = inst, Name = Class }; Log.Ok(RegisterClassEx(ref c) != 0, "Bar: register strip window class"); _ready = true; }
+        _hwnd = CreateWindowEx(ToolWindow | NoActivate, Class, "", Popup, 0, 0, 0, 0, 0, 0, inst, 0); Log.Ok(_hwnd != 0, $"Bar: create strip window screen {screen.Left},{screen.Top} {screen.Width}x{screen.Height}"); if (_hwnd == 0) return; Open[_hwnd] = this; var d = Data(); d.Message = Told; if (SHAppBarMessage(0, ref d) == 0) { Bars.Report("Windows gave no strip for the bar"); return; } Take();
     }
     AppBar Data() => new() { Size = Marshal.SizeOf<AppBar>(), Hwnd = _hwnd, Edge = _edge };
     void Take()
@@ -47,11 +47,11 @@ sealed class Space : IDisposable
         if (_busy) return; _busy = true;
         try
         {
-            var d = Data(); d.Place = _screen; if (_edge == 1) d.Place.Bottom = d.Place.Top + _size; else d.Place.Right = d.Place.Left + _size; SHAppBarMessage(2, ref d);
-            if (_edge == 1) d.Place.Bottom = d.Place.Top + _size; else d.Place.Right = d.Place.Left + _size; if (d.Place.Equals(_place)) return; SHAppBarMessage(3, ref d); _place = d.Place;
+            var d = Data(); d.Place = _screen; if (_edge == 1) d.Place.Bottom = d.Place.Top + _size; else d.Place.Right = d.Place.Left + _size; var wanted = d.Place; var queried = SHAppBarMessage(2, ref d) != 0; Bars.Report($"strip wanted {wanted.Left},{wanted.Top} {wanted.Width}x{wanted.Height}, Windows gave {d.Place.Left},{d.Place.Top} {d.Place.Width}x{d.Place.Height}, query {(queried ? "ok" : "failed")}");
+            if (_edge == 1) d.Place.Bottom = d.Place.Top + _size; else d.Place.Right = d.Place.Left + _size; if (d.Place.Equals(_place)) return; bool set = SHAppBarMessage(3, ref d) != 0; _place = d.Place; Bars.Report($"strip set {d.Place.Left},{d.Place.Top} {d.Place.Width}x{d.Place.Height}, result {(set ? "ok" : "failed")}");
         }
         finally { _busy = false; }
     }
     static nint Dispatch(nint h, uint m, nint w, nint l) { if (m == Told && Open.TryGetValue(h, out var s)) { if (w == 1) s.Take(); else if (w == 2) s._look(); return 0; } return DefWindowProc(h, m, w, l); }
-    public void Dispose() { if (_hwnd == 0) return; var d = Data(); SHAppBarMessage(1, ref d); Open.Remove(_hwnd); DestroyWindow(_hwnd); }
+    public void Dispose() { if (_hwnd == 0) return; var d = Data(); bool removed = SHAppBarMessage(1, ref d) != 0; var screen = _screen; var info = new MONITORINFOEX { Size = 104 }; bool gotWork = GetMonitorInfo(MonitorFromRect(ref screen, 2), ref info); Bars.Report($"strip removed screen {_screen.Left},{_screen.Top} {_screen.Width}x{_screen.Height}, result {(removed ? "ok" : "failed")}, work area {(gotWork ? $"{info.Work.Left},{info.Work.Top} {info.Work.Width}x{info.Work.Height}" : "unavailable")}"); Open.Remove(_hwnd); Log.Ok(DestroyWindow(_hwnd), "Bar: destroy strip window"); }
 }

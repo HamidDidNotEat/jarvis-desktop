@@ -10,6 +10,10 @@ Keys        Alt+Space                 find and start programs   (> run   / files
 
 Animated    Page "Wallpaper", "Animated": opens your Wallpaper Engine, or its page on Steam. The colors follow what you choose.
 
+Problems    Something looks wrong? Press Ctrl+Alt+F10 at that moment (or right click on the icon at the clock, "Copy a report").
+            Then paste it into the chat with Claude. If the app does not start: "Copy report.cmd" in this folder.
+            The report never contains window titles or what you type. It stays on this PC until you paste it.
+
 Go back     In the app: page "Go back". Or right-click the icon next to the clock.
             If the app does not work any more: double-click "Put everything back.cmd".
 

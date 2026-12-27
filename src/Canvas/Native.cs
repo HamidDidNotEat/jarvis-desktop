@@ -48,10 +48,10 @@ static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern ushort RegisterClassEx(ref WNDCLASSEX c);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern nint CreateWindowEx(uint ex, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint p);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint DefWindowProc(nint h, uint m, nint w, nint l);
-    [DllImport("user32.dll")] public static extern bool DestroyWindow(nint h);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool DestroyWindow(nint h);
     [DllImport("user32.dll")] public static extern bool ShowWindow(nint h, int cmd);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(nint h, int cmd);
-    [DllImport("user32.dll")] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int ht, uint flags);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int ht, uint flags);
     [DllImport("user32.dll")] public static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint h);
     [DllImport("user32.dll")] public static extern bool PostMessage(nint h, uint m, nint w, nint l);

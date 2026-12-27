@@ -11,9 +11,10 @@ public static class ScreenNow
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint h, int what, out int value, int size); [DllImport("kernel32.dll")] static extern nint OpenProcess(uint rights, bool inherit, uint id); [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h); [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(nint process, uint how, [Out] char[] name, ref int length);
 
     /// <summary>The file name of the program a window belongs to. Works for programs with more rights, too.</summary>
-    public static string ProgramOf(nint window)
+    public static string ProgramOf(nint window) { GetWindowThreadProcessId(window, out uint id); return ProgramOf(id); }
+    public static string ProgramOf(uint id)
     {
-        GetWindowThreadProcessId(window, out uint id); nint p = OpenProcess(0x1000, false, id); if (p == 0) return "process " + id; var name = new char[1024]; int n = name.Length; bool good = QueryFullProcessImageNameW(p, 0, name, ref n); CloseHandle(p); return good ? Path.GetFileName(new string(name, 0, n)) : "process " + id;
+        nint p = OpenProcess(0x1000, false, id); if (p == 0) return "process " + id; var name = new char[1024]; int n = name.Length; bool good = QueryFullProcessImageNameW(p, 0, name, ref n); CloseHandle(p); return good ? Path.GetFileName(new string(name, 0, n)) : "process " + id;
     }
     public static string ClassOf(nint window) { var name = new char[256]; return new string(name, 0, GetClassNameW(window, name, name.Length)); }
 

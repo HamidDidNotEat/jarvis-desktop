@@ -23,7 +23,7 @@ public static class WindowsNotes
     {
         var fields=e.Descendants().Where(x=>x.Name.LocalName=="Data").Select(x=>x.Value).ToArray();string all=string.Join(" ",fields);
         if(provider=="Application Error"){string code=fields.ElementAtOrDefault(6)??"unknown";string meaning=code.ToLowerInvariant() switch{"0xc0000005"=>"access violation","0xc0000374"=>"heap corruption","0xc0000409"=>"stack buffer overrun",_=>"exception"};return $"{meaning} ({code}), module {fields.ElementAtOrDefault(3)??"unknown"}+{fields.ElementAtOrDefault(7)??"unknown"}";}
-        if(provider==".NET Runtime"){string report=fields.FirstOrDefault(x=>x.Contains("Exception Info:",StringComparison.OrdinalIgnoreCase))??all;string[] parts=report.Split("Exception Info:",StringSplitOptions.None);string body=Log.One(parts.Last().TrimStart().Split('\n')[0]);var stack=fields.SelectMany(x=>x.Split('\n')).Where(x=>x.Contains("JarvisDesktop",StringComparison.OrdinalIgnoreCase)).Take(6);return body+string.Concat(stack.Select(x=>"\n  "+Log.One(x)));}
+        if(provider==".NET Runtime"){string report=fields.FirstOrDefault(x=>x.Contains("Exception Info:",StringComparison.OrdinalIgnoreCase))??all;string[] parts=report.Split("Exception Info:",StringSplitOptions.None);string body=Log.One(parts.Last().TrimStart().Split('\n')[0]);var stack=fields.SelectMany(x=>x.Split('\n')).Where(x=>x.TrimStart().StartsWith("at ")&&x.Contains("JarvisDesktop",StringComparison.OrdinalIgnoreCase)).Take(6);return body+string.Concat(stack.Select(x=>"\n  "+Log.One(x)));}
         return provider+": "+Log.One(all);
     }
 }

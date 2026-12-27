@@ -4,7 +4,7 @@
     <AssemblyName>JarvisDesktop</AssemblyName>
     <RootNamespace>JarvisDesktop.App</RootNamespace>
     <Product>Jarvis Desktop</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

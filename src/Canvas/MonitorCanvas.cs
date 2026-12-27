@@ -13,7 +13,7 @@ sealed class Item(DesktopWindow window, Layout.Rect place)
     public void Connect(nint canvas, Plates plates)
     {
         Disconnect(); _last = null;
-        DwmRegisterThumbnail(canvas, plates.Black, out _black); DwmRegisterThumbnail(canvas, plates.Accent, out _outline); DwmRegisterThumbnail(canvas, Window.Handle, out _picture);
+        int black = DwmRegisterThumbnail(canvas, plates.Black, out _black); Log.Hr(black, $"View: register black thumbnail for process {Window.ProcessId}"); int outline = DwmRegisterThumbnail(canvas, plates.Accent, out _outline); Log.Hr(outline, $"View: register outline thumbnail for process {Window.ProcessId}"); int picture = DwmRegisterThumbnail(canvas, Window.Handle, out _picture); Log.Hr(picture, $"View: register window thumbnail for process {Window.ProcessId}");
     }
     public void Disconnect() { foreach (var t in new[] { _black, _outline, _picture }) if (t != 0) DwmUnregisterThumbnail(t); _black = _outline = _picture = 0; }
 
@@ -53,7 +53,7 @@ sealed class MonitorCanvas : IDisposable
     public MonitorCanvas(string windowClass, RECT area, double scale, Layout layout, List<DesktopWindow> windows, Plates plates, byte dim)
     {
         (Area, Scale, Layout, _plates, _dim) = (area, scale, layout, plates, dim); Camera = new(area.Width, area.Height);
-        Hwnd = CreateWindowEx(ToolWindow, windowClass, "Jarvis Desktop canvas", Popup, area.Left, area.Top, area.Width, area.Height, 0, 0, GetModuleHandle(0), 0);
+        Hwnd = CreateWindowEx(ToolWindow, windowClass, "Jarvis Desktop canvas", Popup, area.Left, area.Top, area.Width, area.Height, 0, 0, GetModuleHandle(0), 0); Log.Ok(Hwnd != 0, $"View: create canvas window {area.Left},{area.Top} {area.Width}x{area.Height}");
         if (Hwnd == 0) throw new InvalidOperationException("The canvas window could not be created");
         Flag(Hwnd, 3, true); Flag(Hwnd, 13, true); _background = Background(); _label = new(Hwnd, scale);
 
@@ -69,9 +69,9 @@ sealed class MonitorCanvas : IDisposable
     /// </summary>
     nint Background()
     {
-        var desktop = GetShellWindow(); if (desktop == 0 || !GetWindowRect(desktop, out var all) || DwmRegisterThumbnail(Hwnd, desktop, out var t) != 0) return 0;
+        var desktop = GetShellWindow(); if (desktop == 0 || !GetWindowRect(desktop, out var all)) { Log.Warn("View: desktop thumbnail unavailable, shell window or rectangle missing"); return 0; } int registered = DwmRegisterThumbnail(Hwnd, desktop, out var t); if (Log.Hr(registered, "View: register desktop thumbnail") != 0) return 0;
         var p = new ThumbnailProperties { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = 1, Destination = new() { Right = Area.Width, Bottom = Area.Height }, Source = new() { Left = Area.Left - all.Left, Top = Area.Top - all.Top, Right = Area.Right - all.Left, Bottom = Area.Bottom - all.Top } };
-        if (DwmUpdateThumbnailProperties(t, ref p) == 0) return t;
+        int updated = DwmUpdateThumbnailProperties(t, ref p); if (Log.Hr(updated, "View: set desktop thumbnail rectangle") == 0) return t;
         DwmUnregisterThumbnail(t); return 0;
     }
 

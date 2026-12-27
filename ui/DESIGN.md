@@ -43,6 +43,7 @@ Segoe UI Variable. Display 28 (name of the look), 20 (page title, box title), 40
 - **Message** in the title line: stays until the next click or key
 - **Question** (`question(title, line, inside, buttons)`): 496 px, in the middle, the rest gets darker. For what cannot be taken back by one click: the first real change, a name, deleting, goodbye. The main button is on the right, Esc and a click beside it close it
 - **Animated** (wallpaper tile with a play sign): a click with the mouse chooses it and opens Wallpaper Engine, the arrow keys only choose. Not installed: the tile is a button that opens the Steam page
+- **Something went wrong?** (page This app): the button copies the report, says `One moment` while it is made, then the note at the top tells to paste it. Same in the tray menu and with Ctrl+Alt+F10
 - **New hotkey**: the row waits for the keys, Esc keeps the old ones. The words are the app's (`Ctrl+Alt+J`)
 - **Found by search**: lights up once in the accent color (1.3 s)
 

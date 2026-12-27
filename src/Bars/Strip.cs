@@ -24,7 +24,7 @@ enum Shape { Island, Full, Pill }
 /// <summary>A piece of the bar: the island in the middle of the top edge, the bar over the full width, or one of the two pills in the corners.</summary>
 sealed class Strip(Bars all, Stage at, Shape shape, Side side, List<Part> left, List<Part>? middle = null, List<Part>? right = null) : Sheet(0, -1)
 {
-    readonly Part[] _parts = [.. left, .. middle ?? [], .. right ?? []]; Part? _over; Picture? _glass; Box _glassAt; (int, int, int, int, uint)? _glassOf;
+    readonly Part[] _parts = [.. left, .. middle ?? [], .. right ?? []]; Part? _over; Picture? _glass; Box _glassAt; (int, int, int, int, uint)? _glassOf; bool _logged;
     float U(double n) => (float)(n * at.Unit); int Pad => (int)MathF.Round(U(shape == Shape.Island ? 22 : shape == Shape.Pill ? 18 : 14));
     protected override int Margin => shape == Shape.Pill ? (int)U(14) : 0;
 
@@ -35,7 +35,7 @@ sealed class Strip(Bars all, Stage at, Shape shape, Side side, List<Part> left, 
         float end = Row(left, Pad); int width = shape == Shape.Full ? m.Width : (int)MathF.Ceiling(end) + Pad;
         if (middle != null) { float w = Row(middle, 0); Row(middle, (width - w) / 2); } if (right != null) { float w = Row(right, 0); Row(right, width - Pad - w); }
         int gap = (int)MathF.Round(U(14)), x = shape == Shape.Full ? m.Left : side == Side.Middle ? m.Left + (m.Width - width) / 2 : side == Side.Left ? m.Left + gap : m.Right - gap - width, y = shape == Shape.Pill ? m.Top + gap : m.Top;
-        Show(new() { Left = x, Top = y, Right = x + width, Bottom = y + h });
+        Show(new() { Left = x, Top = y, Right = x + width, Bottom = y + h }); if (!_logged) { _logged = true; Log.Write($"Bar: window created on screen {m.Left},{m.Top} {m.Width}x{m.Height}, rectangle {x},{y} {width}x{h}, scale {at.Unit:0.00}"); }
     }
 
     protected override void Paint(Paper p)
@@ -65,5 +65,5 @@ sealed class Strip(Bars all, Stage at, Shape shape, Side side, List<Part> left, 
     public string? TipAt(int x) => At(x)?.Tip?.Invoke();
     /// <summary>Where a menu or a name tag for this part belongs: the middle of the part, and the lower edge of the bar.</summary>
     public POINT Spot(Part p) => new() { X = Place.Left + (int)p.Place.CenterX, Y = Place.Bottom + (int)U(8) };
-    public override void Dispose() { base.Dispose(); _glass?.Dispose(); _glass = null; }
+    public override void Dispose() { Log.Write($"Bar: window removed, rectangle {Place.Left},{Place.Top} {Place.Width}x{Place.Height}, scale {at.Unit:0.00}"); base.Dispose(); _glass?.Dispose(); _glass = null; }
 }

@@ -28,8 +28,8 @@ public sealed class Glass
     /// <summary>A picture of the desktop as it is now. Null when Windows has none (Explorer is not there).</summary>
     public static Glass? Take()
     {
-        var desktop = GetShellWindow(); if (desktop == 0 || !GetWindowRect(desktop, out var r) || r.Right - r.Left < 100) return null; int w = r.Right - r.Left, h = r.Bottom - r.Top;
-        using var paper = new Paper(w, h); return PrintWindow(desktop, paper.Dc, 2) ? new(paper.Pixels, r.Left, r.Top, w, h, 8) : null;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp(); var desktop = GetShellWindow(); if (desktop == 0 || !GetWindowRect(desktop, out var r) || r.Right - r.Left < 100) { Log.Warn("Bar: blurred desktop picture unavailable, Explorer window or rectangle missing"); return null; } int w = r.Right - r.Left, h = r.Bottom - r.Top;
+        using var paper = new Paper(w, h); if (!PrintWindow(desktop, paper.Dc, 2)) { Log.Warn($"Bar: blurred desktop picture failed, size {w}x{h}, PrintWindow returned false"); return null; } var glass = new Glass(paper.Pixels, r.Left, r.Top, w, h, 8); Log.Write($"Bar: blurred desktop picture {w}x{h}, {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms"); return glass;
     }
 
     /// <summary>Each point becomes the middle of its neighbours, 2 on each side. Three times this is as good as the real thing.</summary>
