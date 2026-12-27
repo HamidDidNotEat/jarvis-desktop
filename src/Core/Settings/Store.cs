@@ -11,6 +11,12 @@ public sealed class Store(string folder)
     string At(string name) => Path.Combine(folder, name);
     public string PicturesFolder => At("pictures");
     public List<Wall> Pictures { get => Read<List<Wall>>("pictures.json") ?? []; set => Files.Write(At("pictures.json"), JsonSerializer.SerializeToUtf8Bytes(value, Json)); }
+    /// <summary>Two short runs may want to add a picture at the same moment. One after the other, so that none gets lost.</summary>
+    public void ChangePictures(Action<List<Wall>> change)
+    {
+        using var turn = new Mutex(false, @"Local\JarvisDesktop.pictures"); bool mine = false; try { mine = turn.WaitOne(10000); } catch (AbandonedMutexException) { mine = true; }
+        try { var all = Pictures; change(all); Pictures = all; } finally { if (mine) turn.ReleaseMutex(); }
+    }
     public List<MyLook> Looks { get => Read<List<MyLook>>("looks.json") ?? []; set => Files.Write(At("looks.json"), JsonSerializer.SerializeToUtf8Bytes(value, Json)); }
     public Switches Switches { get => Read<Switches>("app.json") ?? new(); set => Files.Write(At("app.json"), JsonSerializer.SerializeToUtf8Bytes(value, Json)); }
     public T? Read<T>(string name) where T : class

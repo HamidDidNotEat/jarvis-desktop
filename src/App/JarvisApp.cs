@@ -12,10 +12,10 @@ namespace JarvisDesktop.App;
 /// <summary>The background part: tray icon, hotkeys, canvas, bar, dock, launcher, and the look in use. The window is a second process that only asks and shows.</summary>
 sealed class JarvisApp : IDisposable
 {
-    const uint KeepTimer = 1, DressTimer = 2, EngineTimer = 3, PlacesTimer = 4;
+    const uint KeepTimer = 1, DressTimer = 2, EngineTimer = 3, PlacesTimer = 4, EngineLookTimer = 5;
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     readonly Hub _hub; readonly Hub.Tray _tray; readonly DeskState _desk; readonly string _windowArguments, _folder, _walls; readonly CanvasView _canvas; readonly Bars.Bars _bars; readonly bool _hidden;
-    readonly Store _store; readonly SettingsEngine _engine; readonly Changer _changer; readonly WindowPaint _paint = new(); readonly MovingWallpaper _moving = new(); Switches _switches; List<Line> _changes = []; List<string> _refused = [], _taken = []; Look _look; bool _game, _changing, _asleep, _ending; int _engineTries;
+    readonly Store _store; readonly SettingsEngine _engine; readonly Changer _changer; readonly WindowPaint _paint = new(); readonly MovingWallpaper _moving; FileSystemWatcher? _watch; bool _engineAsked, _engineLooking; Switches _switches; List<Line> _changes = []; List<string> _refused = [], _taken = []; Look _look; bool _game, _changing, _asleep, _ending; int _engineTries;
 
     /// <summary>In practice mode only our own bar, dock, launcher and the view of all windows are real, because they disappear with the app. Everything else is only remembered.</summary>
     public bool Practice => !_switches.Real;
@@ -24,12 +24,12 @@ sealed class JarvisApp : IDisposable
     /// <param name="hidden">For tests: bar, dock and canvas work, but nobody sees them.</param>
     public JarvisApp(Hub hub, string dataFolder, string windowArguments, bool hidden = false)
     {
-        _hub = hub; _tray = new(hub, "Jarvis Desktop"); (_windowArguments, _folder, _hidden) = (windowArguments, dataFolder, hidden); _walls = Path.Combine(AppContext.BaseDirectory, "walls"); _store = new(dataFolder); _engine = new(dataFolder); _switches = _store.Switches; _store.Load(_engine); _changer = new(hub, _store, dataFolder);
+        _hub = hub; _tray = new(hub, "Jarvis Desktop"); (_windowArguments, _folder, _hidden) = (windowArguments, dataFolder, hidden); _walls = Path.Combine(AppContext.BaseDirectory, "walls"); _store = new(dataFolder); _engine = new(dataFolder); _switches = _store.Switches; _store.Load(_engine); _changer = new(hub, _store, dataFolder); _moving = new(_store);
         _bars = new(new BarsOptions { Folder = dataFolder, Log = Log.Write, StartHelper = a => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, a) { CreateNoWindow = true }), OpenWindow = () => Do("window"), AllWindows = () => Do("canvas"), FlyTo = h => _canvas!.IsOpen && _canvas.GoTo(h), FullScreen = on => { _game = on; BindKeys(); }, Hidden = hidden });
         _canvas = new(new CanvasOptions { Log = t => Log.Write("Canvas: " + t), Hidden = hidden, EachPicture = Frames.Step, Room = _bars.RoomOn }); _canvas.Opened += () => _bars.CanvasOpen = true; _canvas.Closed += () => _bars.CanvasOpen = false; Frames.Others = () => _canvas.Flying;
         _desk = new(dataFolder, (from, to) => { if (_desk == null) return; Log.Write($"{(Practice ? "Practice" : "Change")}: {from.Id} -> {to.Id}"); Wear(to); }); _look = Looks.Of(_desk.Active);
         hub.OnHotkey = id => { switch (id) { case 1: _canvas.Toggle(); break; case 6: _bars.Launch(); break; default: _canvas.Fly((Direction)(id - 2)); break; } };
-        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); if (_desk.Active.IsMyWindows && _engine.Originals.Count == 0) Dress(_look); else Wear(_desk.Active);
+        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); if (_desk.Active.IsMyWindows && _engine.Originals.Count == 0) { _moving.Note(); Dress(_look); } else Wear(_desk.Active);
         if (_desk.Active.IsMyWindows) Own();
     }
 
@@ -58,10 +58,28 @@ sealed class JarvisApp : IDisposable
     {
         _look = l; double speed = l.Motion switch { "off" => 0, "quick" => .6, _ => 1 }; bool real = !Practice, own = real && l.Bar != "taskbar";
         _bars.Show(new Style(l.Bar, l.Dock, l.Glass, l.Accent, l.On, l.Tint, .16 * speed, l.Screens), own, real && strip && Strip(l)); _canvas.Options = _canvas.Options with { AccentBgr = (l.Accent & 0xFF) << 16 | l.Accent & 0xFF00 | l.Accent >> 16, Speed = speed }; BindKeys();
-        if (_hidden) return; _paint.Wear(real ? l.Corners : 8, real && l.Titles == "tinted" ? l.Tint : null); Moving(real ? l.IsOwn("wall") ? l.Moving ? "play" : "pause" : "stop" : "play", true);
+        if (!_hidden) _paint.Wear(real ? l.Corners : 8, real && l.Titles == "tinted" ? l.Tint : null); if (_hidden && Live.Os is WindowsItself) return; Moving(true); Watch(); if (l.Wall == Looks.Engine) SetTimer(_hub.Hwnd, EngineLookTimer, 3500, 0);
     }
+    /// <summary>What Wallpaper Engine should do for this look. In practice mode it is left alone, only what we have stopped ourselves plays again.</summary>
+    string EngineWish(Look l) => Practice ? "play" : l.Wall == Looks.Engine || l.IsOwn("wall") && _moving.Own ? l.Moving ? "play" : "pause" : "stop";
     /// <summary>Wallpaper Engine may start after us. Then it is told a little later, for two minutes.</summary>
-    void Moving(string what, bool first) { if (first) _engineTries = 12; if (_moving.Tell(what) || MovingWallpaper.Program == null || --_engineTries <= 0) KillTimer(_hub.Hwnd, EngineTimer); else SetTimer(_hub.Hwnd, EngineTimer, 10000, 0); }
+    void Moving(bool first) { if (first) _engineTries = 12; if (Practice && !_moving.Touched || _moving.Tell(EngineWish(_look), first && !Practice && _look.Wall == Looks.Engine) || --_engineTries <= 0) KillTimer(_hub.Hwnd, EngineTimer); else SetTimer(_hub.Hwnd, EngineTimer, 10000, 0); }
+    /// <summary>The user chooses another wallpaper in Wallpaper Engine: it writes its settings file, Windows tells us, and the colors follow. We never write into its files.</summary>
+    void Watch()
+    {
+        bool on = MovingWallpaper.Program != null && (_engineAsked || _look.Wall == Looks.Engine); if (on == (_watch != null)) return; if (!on) { _watch!.Dispose(); _watch = null; return; }
+        try { _watch = new(Path.GetDirectoryName(MovingWallpaper.Program)!, "config.json"); void Told(object s, FileSystemEventArgs e) => _hub.Post(_ => SetTimer(_hub.Hwnd, EngineLookTimer, 3500, 0), null); _watch.Changed += Told; _watch.Created += Told; _watch.Renamed += Told; _watch.EnableRaisingEvents = true; } catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { Log.Write("Wallpaper Engine cannot be watched: " + e.Message); _watch?.Dispose(); _watch = null; }
+    }
+    /// <summary>Looks at the animated wallpaper: a small picture for the window, and its colors. When they are others than before, bar, dock and Windows' accent color follow.</summary>
+    void LookAtEngine()
+    {
+        KillTimer(_hub.Hwnd, EngineLookTimer); if (_engineLooking || MovingWallpaper.Program == null || !_moving.Shows || _look.Wall != Looks.Engine && !(_look.IsOwn("wall") && _moving.Own)) return; _engineLooking = true;
+        ThreadPool.UnsafeQueueUserWorkItem(_ =>
+        {
+            try { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--engine \"{_folder}\"") { CreateNoWindow = true }); p?.WaitForExit(30000); } catch (Exception e) { Log.Write("The picture of Wallpaper Engine: " + e.Message); }
+            _hub.Post(_ => { _engineLooking = false; if (_ending) return; var before = Looks.WallOf(Looks.Engine); _store.Load(_engine); _bars.NewPicture(); if (_look.Wall == Looks.Engine && Looks.WallOf(Looks.Engine)?.Accent != before?.Accent) Wear(_desk.Active); Facts("engine"); }, null);
+        }, null);
+    }
 
     /// <summary>A small picture and the colors of the user's own Windows, for the previews. Made by the helper, while nothing is changed.</summary>
     void Own() => ThreadPool.UnsafeQueueUserWorkItem(_ => { try { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--own \"{_folder}\"") { CreateNoWindow = true }); p?.WaitForExit(30000); } catch (Exception e) { Log.Write("The picture of your own desktop: " + e.Message); } _hub.Post(_ => { _store.Load(_engine); Facts("facts"); }, null); }, null);
@@ -100,7 +118,8 @@ sealed class JarvisApp : IDisposable
         {
             case PlacesTimer: KillTimer(_hub.Hwnd, PlacesTimer); if (!_hidden) try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--places \"{_folder}\"") { CreateNoWindow = true })?.Dispose(); } catch (Exception e) { Log.Write("Places of the icons: " + e.Message); } break;
             case DressTimer: KillTimer(_hub.Hwnd, DressTimer); if (_changing) Dress(Looks.Of(_desk.Active), File.Exists(Path.Combine(_folder, "icons.json"))); break;                  // Windows is slow today: do not keep the user waiting for bar and dock
-            case EngineTimer: Moving(_look.IsOwn("wall") ? _look.Moving ? "play" : "pause" : "stop", false); break;
+            case EngineTimer: Moving(false); break;
+            case EngineLookTimer: LookAtEngine(); break;
             case KeepTimer: bool over = _desk.Tick(); if (_desk.KeepLeft == 0) KillTimer(_hub.Hwnd, KeepTimer); Tell(over ? "revert" : "tick"); break;
         }
     }
@@ -118,10 +137,12 @@ sealed class JarvisApp : IDisposable
         string cmd = m.GetProperty("cmd").GetString() ?? ""; string Word(string name) => m.GetProperty(name).GetString() ?? "";
         switch (cmd)
         {
-            case "ready": Facts("ready"); break;
+            case "ready": Facts("ready"); LookAtEngine(); break;
+            case "engineOpened": _engineAsked = true; _moving.Forget(); Watch(); Facts("facts"); break;                                                   // the user is in the window of Wallpaper Engine now
+            case "engineLook": LookAtEngine(); break;
             case "canvas": _canvas.Toggle(); break;
             case "launcher": _bars.Launch(); break;
-            case "apply": var look = LookCheck.Read(m.GetProperty("look")); if (m.TryGetProperty("real", out var yes) && yes.ValueKind == JsonValueKind.True && Practice) { _desk.StartReal(); SetReal(true); } _desk.Apply(look); SetTimer(_hub.Hwnd, KeepTimer, 1000, 0); Tell("apply"); break;
+            case "apply": var look = LookCheck.Read(m.GetProperty("look")); if (_desk.Active.IsMyWindows && _desk.KeepLeft == 0) _moving.Note(); if (m.TryGetProperty("real", out var yes) && yes.ValueKind == JsonValueKind.True && Practice) { _desk.StartReal(); SetReal(true); } _desk.Apply(look); SetTimer(_hub.Hwnd, KeepTimer, 1000, 0); Tell("apply"); break;
             case "keep": KillTimer(_hub.Hwnd, KeepTimer); _desk.Keep(Title(m)); if (!Practice && !_hidden && _bars.Any && !Autostart.On && _store.Read<Asked>("asked.json") == null) { Autostart.On = true; _store.Write("asked.json", new Asked(true)); } Facts("keep"); break;   // a bar that is missing after the next start would be a surprise. Only the first time, afterwards the switch counts
             case "revert": KillTimer(_hub.Hwnd, KeepTimer); _desk.Revert(); Tell("revert"); break;
             case "undoLast": _desk.UndoLast(); Tell("undo"); break;
@@ -166,8 +187,8 @@ sealed class JarvisApp : IDisposable
     void Delete(string id) { if (Looks.Mine.FirstOrDefault(l => l.Id == id) is not { } gone) { Tell("refused"); return; } _desk.Resolve(c => c.Id != id ? c : gone.State with { Tunes = Merge(gone.State.Tunes, c.Tunes) }); _store.Looks = [.. Looks.Mine.Where(l => l.Id != id)]; _store.Load(_engine); Facts("facts"); }
     void Remove(string id)
     {
-        if (Looks.Pictures.FirstOrDefault(p => p.Id == id && id != "own") is not { } gone || _look.Wall == id) { Tell("refused"); return; } bool Uses(Chosen c) => c.Tunes.TryGetValue("wall", out var w) && w.GetString() == id; if (Looks.Mine.Any(l => Uses(l.State))) { Tell("refused"); return; }
-        _desk.Resolve(c => Uses(c) ? c with { Tunes = c.Tunes.Where(t => t.Key != "wall").ToDictionary() } : c); _store.Pictures = [.. Looks.Pictures.Where(p => p.Id != id)]; try { File.Delete(gone.File); File.Delete(Path.Combine(_store.PicturesFolder, id + "-small.jpg")); } catch (IOException) { } _store.Load(_engine); Facts("facts");
+        if (Looks.Pictures.FirstOrDefault(p => p.Id == id && id is not ("own" or Looks.Engine)) is not { } gone || _look.Wall == id) { Tell("refused"); return; } bool Uses(Chosen c) => c.Tunes.TryGetValue("wall", out var w) && w.GetString() == id; if (Looks.Mine.Any(l => Uses(l.State))) { Tell("refused"); return; }
+        _desk.Resolve(c => Uses(c) ? c with { Tunes = c.Tunes.Where(t => t.Key != "wall").ToDictionary() } : c); _store.ChangePictures(all => all.RemoveAll(p => p.Id == id)); try { File.Delete(gone.File); File.Delete(Path.Combine(_store.PicturesFolder, id + "-small.jpg")); } catch (IOException) { } _store.Load(_engine); Facts("facts");
     }
 
     // ---- what the window knows
@@ -177,10 +198,10 @@ sealed class JarvisApp : IDisposable
     /// <summary>The state together with everything the window has to know about this PC.</summary>
     void Facts(string why, string? id = null)
     {
-        var memory = new MemoryStatus { Size = 64 }; GlobalMemoryStatusEx(ref memory); string Small(Wall w) { string f = w.Id == "own" ? w.File : Path.Combine(_store.PicturesFolder, w.Id + "-small.jpg"); return File.Exists(f) ? Path.GetFileName(f) + "?" + File.GetLastWriteTimeUtc(f).Ticks / 10000000 : ""; }
+        var memory = new MemoryStatus { Size = 64 }; GlobalMemoryStatusEx(ref memory); string Small(Wall w) { string f = w.Id is "own" or Looks.Engine ? w.File : Path.Combine(_store.PicturesFolder, w.Id + "-small.jpg"); return File.Exists(f) ? Path.GetFileName(f) + "?" + File.GetLastWriteTimeUtc(f).Ticks / 10000000 : ""; }
         Send(why, new
         {
-            pc = new { memoryGB = (int)Math.Round(memory.All / 1073741824.0), screens = Bars.Bars.Screens(), engine = MovingWallpaper.Program != null, engineRuns = MovingWallpaper.Runs, terminal = Terminal.There },
+            pc = new { memoryGB = (int)Math.Round(memory.All / 1073741824.0), screens = Bars.Bars.Screens(), engine = MovingWallpaper.There, engineOwn = _moving.Own, engineRuns = MovingWallpaper.Runs, terminal = Terminal.There },
             own = new { accent = Hex(Looks.Own.Accent), dark = Looks.Own.Dark, glass = Looks.Own.Glass, motion = Looks.Own.Motion ? "soft" : "off" },
             walls = Looks.Pictures.Select(w => new { id = w.Id, name = w.Name, accent = Hex(w.Accent), on = Hex(w.On), tint = Rgb(w.Tint), ground = Hex(w.Ground), veil = w.Veil, src = Small(w) }), mine = Looks.Mine,
             app = new { real = _switches.Real, autostart = Autostart.On, space = _switches.OwnSpace, canvasKey = _switches.CanvasKey, launcherKey = _switches.LauncherKey, flyKeys = _switches.FlyKeys, taken = _taken, version = typeof(JarvisApp).Assembly.GetName().Version?.ToString(3), folder = AppContext.BaseDirectory.TrimEnd('\\') }, changes = _changes, refused = _refused, id
@@ -196,7 +217,7 @@ sealed class JarvisApp : IDisposable
 
     public void Dispose()
     {
-        _ending = true; bool change = _changer.Busy || _engine.Originals.Count > 0; if (_desk.KeepLeft > 0) _desk.Revert(); Hub.Tell(Hub.Window, "close"); _canvas.Dispose(); _bars.Dispose(); _paint.Dispose(); if (!_hidden) _moving.Tell("play"); _changer.Close();
+        _ending = true; bool change = _changer.Busy || _engine.Originals.Count > 0; if (_desk.KeepLeft > 0) _desk.Revert(); Hub.Tell(Hub.Window, "close"); _canvas.Dispose(); _bars.Dispose(); _paint.Dispose(); _watch?.Dispose(); if (!_hidden && _moving.Touched) _moving.Tell("play"); _changer.Close();
         if (change) try { _store.Write("order.json", new Order(Practice ? Chosen.MyWindows : _desk.Active, false, false, false, _walls)); Changer.Start(_folder).Dispose(); } catch (Exception e) { Log.Write("At the end: " + e.Message); }          // the Windows taskbar comes back, colors and picture of a kept look stay
         _tray.Dispose(); for (int i = 1; i <= 6; i++) UnregisterHotKey(_hub.Hwnd, i);
     }

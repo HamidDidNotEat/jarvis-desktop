@@ -67,7 +67,7 @@
   const price = l => { const c = App.cost(l), m = c.diff.memory, any = m || c.diff.cpu || c.diff.card; return { ...c, any, big: m ? `${Math.abs(m)} MB ${m > 0 ? 'more' : 'less'}` : 'No extra cost', small: any ? c.verdict : 'Nothing extra runs', line: any ? c.line : 'Nothing extra runs.' }; };
   const whatChanges = () => {
     const a = App.active(), l = App.look(), d = [];
-    for (const t of App.tunes) if (a[t.key] !== l[t.key] && !(t.key === 'moving' && l.wall !== 'own')) d.push([t.key === 'wall' ? 'wallpaper' : t.name.toLowerCase(), esc(word(t, l))]);
+    for (const t of App.tunes) if (a[t.key] !== l[t.key] && !(t.key === 'moving' && !App.canMove(l))) d.push([t.key === 'wall' ? 'wallpaper' : t.name.toLowerCase(), esc(word(t, l))]);
     if (!d.length) return 'Nothing on the screen changes.';
     const names = d.map(x => x[0]);
     return d.length > 2 ? `Changes ${names.slice(0, -1).join(', ')} and ${names.at(-1)}.` : d.map(([n, w]) => `${cap(n)}: ${w}`).join('. ') + '.';
@@ -188,7 +188,7 @@
       ${keyRow('fly', 'motion', 'Fly to the next window', 'These keys together with an arrow.')}
       ${row('point', 'clock', 'Windows restore point', 'One more safety net, from Windows itself. It asks for an administrator.', `<button class="g-btn" data-do="point" data-f="point" ${App.restorePoint && waiting !== 'point' ? '' : 'disabled'}>${waiting === 'point' ? 'One moment' : 'Make one'}</button>`)}
       ${row('bye', 'leave', 'Say goodbye', 'Your own Windows returns. Then you can delete the folder of the app.', `<div class="g-keys-end"><button class="g-btn" data-do="folder" data-f="folder" ${App.openFolder ? '' : 'disabled'}>Open folder</button><button class="g-btn" data-do="bye" data-f="bye">Put everything back</button></div>`)}
-      <p class="g-foot">Jarvis Desktop ${esc(a.version ?? '')}. Everything stays on this PC. The app never goes online.</p></div>`;
+      <p class="g-foot">Jarvis Desktop ${esc(a.version ?? '')}. Everything stays on this PC. The app itself never goes online.</p></div>`;
   };
   /** the little desk, seen from far away: the same two windows, five times, each at its own place */
   const spread = desk => {
@@ -259,6 +259,7 @@
     ...PAGES.filter(p => p && p.id !== 'looks').map(p => ({ icon: p.icon, name: p.name, line: p.line, page: p.id, row: { canvas: 'open', performance: 'kinds', back: 'all', app: 'real' }[p.id] })),
     ...App.tunes.filter(t => t.name !== Stage.NAMES[t.part]).map(t => ({ icon: t.icon, name: t.name, line: t.line, page: t.part, key: t.key })),
     ...App.tunes.flatMap(t => (t.options ?? []).filter(o => o[0] !== 'auto').map(([value, name]) => ({ icon: t.icon, name, line: t.name, page: t.part, key: t.key, value }))),
+    { icon: 'play', name: 'Animated wallpaper', line: DATA.pc.engine ? 'From your Wallpaper Engine.' : 'With Wallpaper Engine, from Steam.', page: 'wallpaper', key: 'wall', value: 'engine' },
     ...Object.entries(DATA.walls).map(([value, w]) => ({ icon: 'image', name: w.name, line: 'Wallpaper', page: 'wallpaper', key: 'wall', value })),
     ...PARTS().map(([id, p]) => ({ icon: PART_ICON[id], name: p.name, line: `${p.does}. What it costs.`, page: 'performance', row: id })),
     { icon: 'power', name: 'Start with Windows', line: 'Autostart', page: 'app', row: 'autostart' }, { icon: 'monitor', name: 'Practice mode', line: 'Change Windows for real, or only practice.', page: 'app', row: 'real' }, { icon: 'bar', name: 'Its own place for the bar', line: 'Maximized windows end below it.', page: 'app', row: 'space' },
@@ -367,7 +368,7 @@
   App.on(why => {
     if (why === 'tick') { left.textContent = App.state.keepLeft; if (waiting && performance.now() - askedAt > 1500) { waiting = ''; for (const b of $$('.g-btn', keep)) b.disabled = false; } return; } // no answer: ask again
     if (why === 'measure') { if (App.state.measuring) { if (page === 'performance') perf(); return; } measured = Desk.time(); paint(true); if (page === 'performance') draw(); return; } // new numbers: everywhere where one stands
-    if (why === 'plan') return planned(); if (why === 'picking') return say('Reading the colors of your picture.'); if (why === 'picked') return; if (why === 'noPicture') return say('This picture could not be read.'); if (why === 'tooSmall') return say('This picture is too small for a desktop.'); if (why === 'restoring') return say('Windows is asking for an administrator.');
+    if (why === 'plan') return planned(); if (why === 'picking') return say('Reading the colors of your picture.'); if (why === 'picked') return; if (why === 'engineOpen') return say('Wallpaper Engine opens. The first time can take a minute or two.'); if (why === 'enginePage') return say('Its page on Steam is open in your browser.'); if (why === 'engineFail') return say('Wallpaper Engine could not be opened.'); if (why === 'noPicture') return say('This picture could not be read.'); if (why === 'tooSmall') return say('This picture is too small for a desktop.'); if (why === 'restoring') return say('Windows is asking for an administrator.');
     waiting = ''; for (const b of $$('.g-btn', keep)) b.disabled = false;
     if (['select', 'variant'].includes(why) && point && !calm.matches && document.startViewTransition) drop(point, () => redraw(true)); else redraw();
     fold(App.state.keepLeft > 0);

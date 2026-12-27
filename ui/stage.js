@@ -26,7 +26,7 @@
     windows: group('corners', pics('corners')) + group('titles', pics('titles')),
     colors: group('accent', tones) + toggle('glass') + toggle('dark'),
     motion: group('motion', pics('motion')) + '<p class="m-fact"></p>',
-    wallpaper: `<section class="m-group"><h3>${tuneOf.wall.name}</h3><p>${tuneOf.wall.line}</p><div class="m-opts m-walls" role="radiogroup" aria-label="Picture"></div></section>` + toggle('moving') + '<p class="m-fact"></p>'
+    wallpaper: `<section class="m-group"><h3>${tuneOf.wall.name}</h3><p>${tuneOf.wall.line}</p><div class="m-opts m-walls" role="radiogroup" aria-label="Picture"></div></section>` + toggle('moving') + '<p class="m-fact"></p><button class="g-btn m-engine" data-engine>Open Wallpaper Engine</button>'
   };
   // Which piece of a small desktop shows the difference: size of the box, width of the desktop behind it, and how that is shifted
   const CUT = {
@@ -39,7 +39,7 @@
   };
   const accentOf = l => l.wall === 'own' && l.id === 'mywindows' ? App.state.own.accent : App.wallOf(l.wall).accent;
   /** the pictures to choose from: the user's own first, then those of the app, then those the user has added */
-  const wallsNow = () => ['own', ...Object.keys(DATA.walls)];
+  const wallsNow = () => ['own', 'engine', ...Object.keys(DATA.walls)];
   const cap = s => s[0].toUpperCase() + s.slice(1), autoName = l => l.ownAccent ? 'As in Windows' : 'From the picture';
 
   function mount(map, { quick, moved }) {
@@ -287,8 +287,8 @@
     function fill(id) {
       const l = App.look(), el = parts[id].panel, uses = App.cost().parts, tuned = App.state.tunes.accent ?? 'auto';
       if (id === 'wallpaper') { // built again when the user has added or removed a picture
-        const list = $('.m-walls', el), all = wallsNow(), key = all.map(w => w + App.wallOf(w).name).join('|');
-        if (list.dataset.all !== key) { list.dataset.all = key; list.innerHTML = all.map(w => `<label class="m-opt" data-opt="wall:${w}"><input class="sr" type="radio" name="m-wall" data-wall="${w}"><span class="m-pic" aria-hidden="true" data-mini="wall:${w}"></span><span class="m-name"><span></span>${icon('check', 14)}</span>${App.wallOf(w).mine ? `<button class="m-drop" data-drop="${w}" aria-label="Remove this picture">${icon('close', 12)}</button>` : ''}</label>`).join('') + `<button class="m-add" data-add ${App.pick ? '' : 'disabled'}><span>${icon('plus', 22)}</span><b>Add yours</b></button>`; for (const n of $$('.m-name > span', list)) n.textContent = App.wallOf(n.closest('.m-opt').dataset.opt.slice(5)).name; }
+        const list = $('.m-walls', el), all = wallsNow(), key = all.map(w => w + App.wallOf(w).name).join('|') + DATA.pc.engine;
+        if (list.dataset.all !== key) { list.dataset.all = key; list.innerHTML = all.map(w => w === 'engine' && !DATA.pc.engine ? `<button class="m-add" data-engine><span>${icon('play', 22)}</span><b>Animated</b></button>` : `<label class="m-opt" data-opt="wall:${w}"><input class="sr" type="radio" name="m-wall" data-wall="${w}"><span class="m-pic" aria-hidden="true" data-mini="wall:${w}"></span><span class="m-name"><span></span>${icon('check', 14)}</span>${w === 'engine' ? `<i class="m-live">${icon('play', 11)}</i>` : ''}${App.wallOf(w).mine ? `<button class="m-drop" data-drop="${w}" aria-label="Remove this picture">${icon('close', 12)}</button>` : ''}</label>`).join('') + `<button class="m-add" data-add ${App.pick ? '' : 'disabled'}><span>${icon('plus', 22)}</span><b>Add yours</b></button>`; for (const n of $$('.m-name > span', list)) n.textContent = App.wallOf(n.closest('.m-opt').dataset.opt.slice(5)).name; }
         for (const r of $$('[data-wall]', list)) r.checked = r.dataset.wall === l.wall;
       }
       for (const pic of $$('[data-mini]', el)) {
@@ -304,11 +304,11 @@
         if (key !== 'accent') continue; const base = accentOf(l); // the look's own color is there once, as the first choice
         if (value === 'auto') { r.nextElementSibling.style.background = base; r.parentNode.lastChild.textContent = autoName(l); } else r.parentNode.hidden = value === base;
       }
-      for (const s of $$('[data-switch]', el)) { const k = s.dataset.switch; s.setAttribute('aria-checked', !!l[k]); s.parentNode.hidden = !App.tunes.some(t => t.key === k) || (k === 'moving' && l.wall !== 'own') || (k === 'screens' && l.bar === 'taskbar'); }
+      for (const s of $$('[data-switch]', el)) { const k = s.dataset.switch; s.setAttribute('aria-checked', !!l[k]); s.parentNode.hidden = !App.tunes.some(t => t.key === k) || (k === 'moving' && !App.canMove(l)) || (k === 'screens' && l.bar === 'taskbar'); }
       const fact = $('.m-fact', el);
       if (id === 'bar' || id === 'dock') fact.textContent = uses.includes(COST.bars) ? `Bar and dock together: ${COST.bars.memory} MB, ${COST.bars.from}. This app draws them itself.` : 'The Windows taskbar needs nothing extra.';
       if (id === 'motion') fact.textContent = calm.matches ? 'Animations are off in your Windows settings, so nothing plays here.' : 'Point at a choice to see how a window flies on the canvas.';
-      if (id === 'wallpaper') fact.textContent = App.moves(l) ? `Wallpaper Engine draws it: ${COST.wallpaper.memory} MB and ${COST.wallpaper.card}% of the graphics card, ${COST.wallpaper.from}.` : DATA.pc.engine && l.wall !== 'own' ? 'A still picture. Wallpaper Engine rests while it is there.' : 'A still picture needs nothing extra.';
+      if (id === 'wallpaper') fact.textContent = App.moves(l) ? `${COST.wallpaper.memory} MB and ${COST.wallpaper.card}% of the graphics card, ${COST.wallpaper.from}.` : DATA.pc.engine && DATA.pc.engineOwn && !App.canMove(l) ? 'A still picture. Wallpaper Engine rests while it is there.' : l.wall === 'engine' ? 'It stands still now.' : DATA.pc.engine ? 'A still picture needs nothing extra.' : 'A still picture needs nothing extra. Animated ones need Wallpaper Engine, a paid program on Steam.'; if (id === 'wallpaper') { const b = $('.m-engine', el); b.hidden = l.wall !== 'engine' || !DATA.pc.engine; b.disabled = !App.openEngine; }
     }
     // Motion is shown by doing it: a window flies to another place and back, as it will on the canvas
     const TIME = { soft: 420, quick: 130, off: 0 };
@@ -352,9 +352,12 @@
     // ---------- Clicks and keys on the stage ----------
     map.addEventListener('change', e => { const d = e.target.dataset; if (d.wall) App.tune('wall', d.wall); else if (d.key) { App.tune(d.key, tuneOf[d.key].options[d.i][0]); if (d.key === 'motion') playOption(e.target.closest('.m-opt')); } });
     const inside = p => ($('input:checked', p.panel) ?? $('.m-switch', p.panel)).focus();
+    let opened = 0; // Animated: a click with the mouse chooses it and opens Wallpaper Engine. The arrow keys only choose, the button below opens it
+    const engine = () => { if (Date.now() - opened > 1500) { opened = Date.now(); App.openEngine?.(); } };
     map.addEventListener('click', e => {
+      if (e.detail && !e.target.matches('input') && e.target.closest('[data-opt="wall:engine"]')) engine();
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset, key = e.detail === 0;
-      if (d.drop) { e.preventDefault(); return App.removePicture?.(d.drop); } if ('add' in d) return App.pick?.();
+      if (d.drop) { e.preventDefault(); return App.removePicture?.(d.drop); } if ('add' in d) return App.pick?.(); if ('engine' in d) return engine();
       if (d.go) { go(d.go, key); if (key) inside(parts[d.go]); }
       else if ('home' in d) { const was = home(key); if (key && was) parts[was].label.focus(); }
       else if (d.switch) App.tune(d.switch, !App.look()[d.switch]);

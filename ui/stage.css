@@ -56,6 +56,8 @@
 .m-opt { position: relative; display: block; }
 .m-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-add { display: grid; justify-items: start; align-content: start; gap: 8px; color: var(--soft); text-align: left; } .m-add > span { display: grid; place-items: center; width: 106px; height: 60px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--edge); transition: box-shadow 160ms ease; } .m-add b { font-weight: 400; line-height: 18px; } .m-add:hover { color: var(--text); } .m-add:hover > span { box-shadow: inset 0 0 0 2px var(--soft); }
+.m-live { position: absolute; left: 5px; top: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgb(0 0 0 / .68); color: #fff; pointer-events: none; }
+.m-engine { margin-top: 12px; } .m-switch + .m-fact, .m-group + .m-fact { margin-top: 12px; } [data-panel="wallpaper"] .m-group + .m-group { margin-top: 16px; }
 .m-drop { position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgb(0 0 0 / .68); color: #fff; opacity: 0; transition: opacity 120ms ease; } .m-opt:hover .m-drop, .m-drop:focus-visible { opacity: 1; } .m-drop:hover { background: #000; }
 .m-pic { position: relative; display: block; overflow: hidden; border-radius: 6px; background: #000; box-shadow: 0 0 0 1px var(--edge); transition: box-shadow 160ms ease, transform 120ms var(--out); }
 .m-pic .desk { position: absolute; aspect-ratio: 16 / 9; } .m-plain .front { display: none; }
@@ -94,7 +96,7 @@
 /* by keyboard the camera is simply there */
 .m-quick :is(.m-panel, .m-label, .m-whole, .m-hint, .m-place, .m-wires g, .m-knob, .m-knob i) { transition-duration: 0s; transition-delay: 0s; }
 @container win (width < 1080px) { .m-panel { --s: 12px; padding: 16px; } .m-add > span { width: 92px; height: 52px; } .m-tones { grid-template-columns: 140px 140px; } }
-@container win (height < 700px) { .m-group + .m-group { margin-top: 16px; } .m-group > p { margin-bottom: 8px; } .m-fact { margin-top: 8px; } .m-opts.m-walls { row-gap: 8px; } .m-walls .m-name { margin-top: 4px; } [data-panel="wallpaper"] { padding: 12px 16px; } [data-panel="wallpaper"] .m-group > p { display: none; } }
+@container win (height < 700px) { .m-group + .m-group { margin-top: 16px; } .m-group > p { margin-bottom: 8px; } .m-fact { margin-top: 8px; } .m-opts.m-walls { row-gap: 8px; } .m-walls .m-name { margin-top: 4px; } [data-panel="wallpaper"] { padding: 12px 16px; } [data-panel="wallpaper"] :is(.m-group > p, .m-group > h3) { display: none; } [data-panel="wallpaper"]:has(.m-engine:not([hidden])) .m-fact { display: none; } [data-panel="wallpaper"] .m-group + .m-group { margin-top: 10px; } .m-engine { margin-top: 10px; height: 34px; } }
 @media (prefers-reduced-motion: reduce) {
   .m-drift .m-screen:first-child .walls { animation: none; }
   .m-panel.open { transition: opacity 120ms ease; } .m-knob i { transition: none; }

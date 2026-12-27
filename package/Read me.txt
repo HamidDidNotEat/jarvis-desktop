@@ -8,6 +8,8 @@ Keys        Alt+Space                 find and start programs   (> run   / files
             Ctrl+Alt+Win+arrow        fly to the next window
             You can change them on the page "This app".
 
+Animated    Page "Wallpaper", "Animated": opens your Wallpaper Engine, or its page on Steam. The colors follow what you choose.
+
 Go back     In the app: page "Go back". Or right-click the icon next to the clock.
             If the app does not work any more: double-click "Put everything back.cmd".
 

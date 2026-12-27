@@ -14,7 +14,8 @@ public sealed record Answer(int Changed, List<string> Refused, List<Line> List);
 /// </summary>
 public static class ChangeRun
 {
-    static string? FileOf(string wall, string walls) => wall == "own" ? null : Looks.Pictures.FirstOrDefault(p => p.Id == wall) is { } mine ? (File.Exists(mine.File) ? mine.File : null) : Path.Combine(walls, wall + ".jpg") is var file && File.Exists(file) ? file : null;
+    /// <summary>Null = the desktop picture of Windows stays or goes back to what it was. Wallpaper Engine draws over it by itself.</summary>
+    static string? FileOf(string wall, string walls) => wall is "own" or Looks.Engine ? null : Looks.Pictures.FirstOrDefault(p => p.Id == wall) is { } mine ? (File.Exists(mine.File) ? mine.File : null) : Path.Combine(walls, wall + ".jpg") is var file && File.Exists(file) ? file : null;
 
     public static int Run(string folder)
     {
@@ -47,7 +48,16 @@ public static class ChangeRun
     public static int Snapshot(Store store, SettingsEngine engine)
     {
         if (engine.Originals.Count > 0) return 0; using var desktop = Photo.Desktop(); if (desktop == null) return 1; string file = Path.Combine(store.PicturesFolder, "own.jpg");
-        using (var small = desktop.Cover(1600, 900)) small.SaveJpeg(file, 86); var c = Palette.Of(desktop); var all = store.Pictures; all.RemoveAll(p => p.Id == "own"); all.Insert(0, new("own", "Your own", c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); store.Pictures = all; return 0;
+        using (var small = desktop.Cover(1600, 900)) small.SaveJpeg(file, 86); var c = Palette.Of(desktop); store.ChangePictures(all => { all.RemoveAll(p => p.Id == "own"); all.Insert(0, new("own", "Your own", c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); }); return 0;
+    }
+
+    /// <summary>What Wallpaper Engine shows right now, as a small picture with its colors. The bar and the accent color follow it.</summary>
+    public static int EngineShot(Store store)
+    {
+        using var desktop = Photo.Desktop(); if (desktop == null) return 1; string file = Path.Combine(store.PicturesFolder, "engine.jpg"); using (var small = desktop.Cover(1600, 900)) small.SaveJpeg(file, 86);
+        var c = Palette.Of(desktop);
+        bool Near(uint a, uint b) => new[] { 0, 8, 16 }.All(s => Math.Abs((int)(a >> s & 255) - (int)(b >> s & 255)) <= 16);                       // it moves all the time: a slightly other picture is no reason for other colors
+        store.ChangePictures(all => { var old = all.FirstOrDefault(p => p.Id == Looks.Engine); all.RemoveAll(p => p.Id == Looks.Engine); all.Add(old != null && Near(old.Accent, c.Accent) ? old with { File = file } : new(Looks.Engine, "Animated", c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); }); return 0;
     }
 
     /// <summary>Adds a picture of the user: a copy in our folder (the original stays untouched), a small one for the previews, and its colors.</summary>
@@ -56,6 +66,6 @@ public static class ChangeRun
         using var photo = Photo.Load(source); if (photo.Width < 640 || photo.Height < 360) return 3; string id = "my-" + Math.Abs((source.ToLowerInvariant() + new FileInfo(source).Length).Aggregate(17L, (h, ch) => unchecked(h * 31 + ch))).ToString("x"), kind = Path.GetExtension(source).ToLowerInvariant();
         string file = Path.Combine(store.PicturesFolder, id + (kind is ".jpg" or ".jpeg" or ".png" or ".bmp" ? kind : ".jpg")); Directory.CreateDirectory(store.PicturesFolder); if (file.EndsWith(kind, StringComparison.Ordinal)) File.Copy(source, file, true); else photo.SaveJpeg(file, 95);
         using (var small = photo.Cover(1600, 900)) small.SaveJpeg(Path.Combine(store.PicturesFolder, id + "-small.jpg"), 86); var c = Palette.Of(photo); string name = Path.GetFileNameWithoutExtension(source); if (name.Length > 28) name = name[..26] + "...";
-        var all = store.Pictures; all.RemoveAll(p => p.Id == id); all.Add(new(id, name, c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); store.Pictures = all; store.Write("added.json", id); return 0;
+        store.ChangePictures(all => { all.RemoveAll(p => p.Id == id); all.Add(new(id, name, c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); }); store.Write("added.json", id); return 0;
     }
 }

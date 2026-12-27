@@ -1,7 +1,7 @@
 // What the window shows. Everything a design needs to know is here, so that no design invents its own facts.
 // Inside the app, native.js puts the facts of this PC in their place.
 window.DATA = {
-  pc: { memoryGB: 32, screens: [{ name: 'Second screen', note: 'left' }, { name: 'Main screen', note: 'right, main' }], engine: true, terminal: true },
+  pc: { memoryGB: 32, screens: [{ name: 'Second screen', note: 'left' }, { name: 'Main screen', note: 'right, main' }], engine: true, engineOwn: true, terminal: true },
   // The wallpapers. Each one brings its own colors. veil = how dark the glass has to be over it, so that white text stays readable on its brightest spot
   walls: {
     forest: { name: 'Forest', accent: '#9dbd94', on: '#10200c', tint: '24 44 15', ground: '#0e160b', veil: 58 },
@@ -13,6 +13,8 @@ window.DATA = {
   },
   // The picture of the user's own Windows. The app replaces it with the real one.
   own: { name: 'Your own', accent: '#4cc2ff', on: '#14161a', tint: '32 32 34', ground: '#101113', veil: 60, src: 'saturn.jpg' },
+  // Whatever Wallpaper Engine shows. The app replaces picture and colors with what is really on the screen.
+  engine: { name: 'Animated', accent: '#e2cfa6', on: '#16181b', tint: '36 39 43', ground: '#111315', veil: 62, src: 'saturn.jpg' },
   looks: [
     { id: 'monolith', name: 'Monolith', line: 'The desktop from the video. A glass bar and dock, with colors taken from the picture.',
       variants: [{ id: 'forest', name: 'Forest', wall: 'forest' }, { id: 'city', name: 'Blue city', wall: 'city' }, { id: 'grey', name: 'Grey forest', wall: 'grey' }],
@@ -45,7 +47,7 @@ window.DATA = {
     { key: 'titles', part: 'windows', icon: 'window', name: 'Title bars', line: 'Only the terminal can hide its title bar. Then Win and an arrow moves it.', type: 'choice', options: [['none', 'Hidden in the terminal'], ['tinted', "In the look's color"], ['dark', 'Normal']] },
     { key: 'motion', part: 'motion', icon: 'motion', name: 'Motion', line: 'Soft and quick are for the canvas, the bar and the dock. Windows itself can only switch its movements on or off.', type: 'choice', options: [['soft', 'Soft'], ['quick', 'Quick'], ['off', 'Off']] },
     { key: 'wall', part: 'wallpaper', icon: 'image', name: 'Picture', line: 'Each one brings its own colors.', type: 'picture' },
-    { key: 'moving', part: 'wallpaper', icon: 'play', name: 'Moving wallpaper', line: 'Off: Wallpaper Engine stands still and saves the graphics card some work.', type: 'switch' }
+    { key: 'moving', part: 'wallpaper', icon: 'play', name: 'Moving wallpaper', line: 'Off: it stands still and saves power.', type: 'switch' }
   ],
   words: { bar: { island: 'Island', strip: 'Full width', corners: 'Two corners', taskbar: 'Windows taskbar' }, dock: { float: 'Floating', side: 'Left side', none: 'None' }, corners: { 0: 'Square', 4: 'Slightly round', 8: 'Round' }, titles: { none: 'Hidden', tinted: 'Tinted', dark: 'Normal' }, motion: { soft: 'Soft', quick: 'Quick', off: 'Off' }, glass: { true: 'On', false: 'Off' }, dark: { true: 'Dark', false: 'Light' }, screens: { true: 'Every screen', false: 'Main screen only' }, moving: { true: 'Moving', false: 'Still' } },
   dock: ['files', 'browser', 'maker', 'shapes', 'chat', 'games', 'notes'], open: ['browser', 'shapes'], active: 'shapes'

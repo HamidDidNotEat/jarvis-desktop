@@ -6,7 +6,7 @@
     app: { real: false, autostart: false, space: true, canvasKey: 'Ctrl+Alt+J', launcherKey: 'Alt+Space', flyKeys: 'Ctrl+Alt+Win', taken: [], version: '1.0.0', folder: '' }, changes: [], refused: [], own: { accent: '#4cc2ff', dark: true, glass: true, motion: 'soft' } };
   let timer = 0;
   const say = why => listeners.forEach(f => f(why, s)), base = id => DATA.looks.find(l => l.id === id);
-  const wallOf = id => id === 'own' ? DATA.own : DATA.walls[id] ?? DATA.own;
+  const wallOf = id => id === 'own' ? DATA.own : id === 'engine' ? DATA.engine : DATA.walls[id] ?? DATA.own;
   const color = (l, id, keep) => { const w = wallOf(id); return { ...l, wall: id, tint: w.tint, ground: w.ground, veil: w.veil, ...(keep ? {} : { accent: w.accent, on: w.on }) }; };
   const build = (id, variant, tunes = {}) => {
     const mine = s.mine.find(m => m.id === id); let l;
@@ -25,7 +25,7 @@
     return l;
   };
   const pull = (parts, k) => parts.reduce((a, p) => a + (p[k] || 0), 0);
-  const moves = l => DATA.pc.engine && l.wall === 'own' && l.moving;                                       // our own pictures stand still, and Wallpaper Engine stops for them
+  const canMove = l => DATA.pc.engine && (l.wall === 'engine' || l.wall === 'own' && DATA.pc.engineOwn), moves = l => canMove(l) && l.moving;   // all other pictures stand still, and Wallpaper Engine stops for them
   const partsOf = look => { const P = DATA.parts, own = look.id === 'mywindows' && look.bar === 'taskbar' && look.dock === 'none'; return [!(look.bar === 'taskbar' && look.dock === 'none') && P.bars, !own && P.app, moves(look) && P.wallpaper, P.windows].filter(Boolean); };
   const sum = parts => ({ memory: pull(parts, 'memory'), cpu: +pull(parts, 'cpu').toFixed(2), card: +pull(parts, 'card').toFixed(1) });
   const word = (k, l) => k === 'accent' ? l.accent : k === 'wall' ? wallOf(l.wall).name : (DATA.words[k]?.[l[k]] ?? String(l[k]));
@@ -33,7 +33,7 @@
   const fits = t => t.key === 'moving' ? DATA.pc.engine : t.key === 'screens' ? DATA.pc.screens.length > 1 : true;
   const App = window.App = {
     /** tells every listener to redraw; used by native.js when Windows answers */
-    emit: say, wallOf, word, moves,
+    emit: say, wallOf, word, moves, canMove,
     state: s, get looks() { return [...DATA.looks.filter(l => l.id !== 'mywindows'), ...s.mine.map(m => build(m.id)), base('mywindows')]; }, get tunes() { return DATA.tunes.filter(fits); },
     on(f) { listeners.add(f); return () => listeners.delete(f); },
     /** the look you are preparing (selected + variant + tuning), ready for Desk */
@@ -61,7 +61,7 @@
     /** everything that differs from "My Windows" now: [{key, name, icon, from, to}] */
     changes() {
       const now = App.active(), was = build('mywindows', null, {}), out = [];
-      for (const t of App.tunes) if (now[t.key] !== was[t.key] && !(t.key === 'moving' && now.wall !== 'own')) out.push({ key: t.key, name: t.key === 'wall' ? 'Wallpaper' : t.name, icon: t.icon, from: word(t.key, was), to: word(t.key, now), color: t.key === 'accent' });
+      for (const t of App.tunes) if (now[t.key] !== was[t.key] && !(t.key === 'moving' && !canMove(now))) out.push({ key: t.key, name: t.key === 'wall' ? 'Wallpaper' : t.name, icon: t.icon, from: word(t.key, was), to: word(t.key, now), color: t.key === 'accent' });
       return out.sort((a, b) => (b.key === 'wall') - (a.key === 'wall'));
     },
     /** the value that brings one thing back to how it is in the user's own Windows */

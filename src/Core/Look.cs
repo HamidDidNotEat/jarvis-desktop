@@ -29,7 +29,9 @@ public static partial class Looks
     public static List<Wall> Pictures { get; set; } = [];
     public static List<MyLook> Mine { get; set; } = [];
 
-    public static Wall? WallOf(string id) => Pictures.FirstOrDefault(w => w.Id == id) ?? Walls.FirstOrDefault(w => w.Id == id);
+    /// <summary>The id of "whatever Wallpaper Engine shows". Its colors are read from the screen, until then these quiet ones are used.</summary>
+    public const string Engine = "engine"; static readonly Wall Unseen = new(Engine, "Animated", 0xC9CDD2, 0x16181B, 0x24272B, 0x111315, 62);
+    public static Wall? WallOf(string id) => Pictures.FirstOrDefault(w => w.Id == id) ?? Walls.FirstOrDefault(w => w.Id == id) ?? (id == Engine ? Unseen : null);
     public static bool Known(string id, string? variant) => id == "mywindows" || Mine.Any(m => m.Id == id) || All.Any(l => l.Id == id && (variant == null || l.Variant == variant));
 
     /// <summary>The look with everything the user has tuned by hand. The same rules as in ui\shared\app.js.</summary>

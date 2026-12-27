@@ -17,6 +17,7 @@
   App.saveLook = name => send({ cmd: 'saveLook', look: chosen(), name }); App.deleteLook = id => { if (S.selected === id) { S.selected = 'monolith'; S.tunes = {}; } send({ cmd: 'deleteLook', id }); };
   App.setReal = on => send({ cmd: 'real', on }); App.setSwitch = (name, on) => send({ cmd: 'switch', name, on }); App.setKey = (name, keys) => send({ cmd: 'key', name, keys }); App.sleepKeys = on => send({ cmd: 'sleepKeys', on });
   App.pick = () => send({ cmd: 'pick' }); App.removePicture = id => { if (S.tunes.wall === id) delete S.tunes.wall; send({ cmd: 'removePicture', id }); };
+  App.openEngine = () => send({ cmd: 'engine' }); let looked = 0; addEventListener('focus', () => { if (App.look().wall === 'engine' && Date.now() - looked > 4000) { looked = Date.now(); send({ cmd: 'engineLook' }); } });   // back from Wallpaper Engine: what does it show now?
   App.restorePoint = () => send({ cmd: 'restorePoint' }); App.openFolder = () => send({ cmd: 'folder' }); App.goodbye = () => send({ cmd: 'goodbye' });
 
   /** The measured numbers replace the ones that came with the app. */
@@ -32,8 +33,8 @@
   /** This PC as it really is: screens, memory, the user's own pictures and looks, the switches. */
   const learn = f => {
     Object.assign(DATA.pc, f.pc); Object.assign(S.own, f.own); S.app = f.app; S.mine = f.mine; S.changes = f.changes; S.refused = f.refused;
-    for (const [id, w] of Object.entries(DATA.walls)) if (w.mine) delete DATA.walls[id];
-    for (const w of f.walls) { const src = w.src && 'https://pictures.jarvis-desktop.example/' + w.src; if (w.id === 'own') Object.assign(DATA.own, w, { src: src || 'saturn.jpg' }); else DATA.walls[w.id] = { ...w, src, mine: true }; }
+    for (const [id, w] of Object.entries(DATA.walls)) if (w.mine) delete DATA.walls[id]; if (!f.walls.some(w => w.id === 'engine')) Object.assign(DATA.engine, { accent: '#c9cdd2', src: 'lean.jpg' });   // not seen yet
+    for (const w of f.walls) { const src = w.src && 'https://pictures.jarvis-desktop.example/' + w.src; if (w.id === 'own') Object.assign(DATA.own, w, { src: src || 'lean.jpg' }); else if (w.id === 'engine') Object.assign(DATA.engine, w, { src: src || 'lean.jpg' }); else DATA.walls[w.id] = { ...w, src, mine: true }; }
     if (!DATA.pc.terminal) Object.assign(DATA.tunes.find(t => t.key === 'titles'), { line: 'Windows Terminal is not installed here. Only it can hide its title bar.' });
     if (S.selected !== 'monolith' && !App.looks.some(l => l.id === S.selected)) { S.selected = 'monolith'; S.tunes = {}; }
   };

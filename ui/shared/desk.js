@@ -6,7 +6,7 @@
   const day = () => new Date().toLocaleDateString('en-GB', { weekday: 'long' }), date = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const base = document.currentScript.src.replace(/desk\.js.*$/, ''), pic = f => (window.IMG?.[f]) ?? `${base}img/${f}`;
   /** the address of a wallpaper: one of the app, or one of the user */
-  const src = id => { const w = id === 'own' ? DATA.own : DATA.walls[id] ?? DATA.own; return !w.src ? pic(id + '.jpg') : w.src.startsWith('https:') ? w.src : pic(w.src); }, wall = l => `background-image:url("${src(l.wall)}")`;
+  const src = id => { const w = id === 'own' ? DATA.own : id === 'engine' ? DATA.engine : DATA.walls[id] ?? DATA.own; return !w.src ? pic(id + '.jpg') : w.src.startsWith('https:') ? w.src : pic(w.src); }, wall = l => `background-image:url("${src(l.wall)}")`;
   const app = a => `<span class="app${DATA.open.includes(a) ? ' open' : ''}${DATA.active === a ? ' active' : ''}"><img src="${pic('app-' + a + '.png')}" alt="" draggable="false"></span>`;
   const clock = `<b class="d-time">${time()}</b><span class="d-date"><i>${day()}</i><i>${date()}</i></span>`, dots = `<span class="dots"><i></i><i class="on"></i><i></i><i></i></span>`;
   const bars = {

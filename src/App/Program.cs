@@ -12,6 +12,7 @@ using JarvisDesktop.Settings;
 // Short runs that do one thing and end, started by the app itself:
 //   --change <folder>               changes Windows as order.json says
 //   --own <folder>                  a small picture of your own desktop, and its colors
+//   --engine <folder>               a small picture of what Wallpaper Engine shows, and its colors
 //   --places <folder>               notes where the desktop icons lie, now that the bar has its strip
 //   --picture <folder> <file>       adds a picture
 //   --icons, --apps <folder> <size> icons and the list of programs
@@ -33,6 +34,7 @@ static class Program
             case "--apps" when args.Length == 3: return JarvisDesktop.Bars.Bars.ListPrograms(args[1], int.Parse(args[2]));
             case "--change" when args.Length == 2: return Short(args[1], () => ChangeRun.Run(args[1]));
             case "--own" when args.Length == 2: return Short(args[1], () => ChangeRun.Snapshot(new Store(args[1]), new SettingsEngine(args[1])));
+            case "--engine" when args.Length == 2: return Short(args[1], () => ChangeRun.EngineShot(new Store(args[1])));
             case "--places" when args.Length == 2: return Short(args[1], () => ChangeRun.Places(new Store(args[1])));
             case "--picture" when args.Length == 3: return Short(args[1], () => ChangeRun.Add(new Store(args[1]), args[2]));
             case "--check": return VmCheck.Run();

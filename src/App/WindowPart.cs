@@ -54,6 +54,7 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
                 case "window": _window.Do(r.GetProperty("action").GetString()); break;
                 case "measure": Begin(); break;
                 case "pick": Pick(); break;
+                case "engine": OpenEngine(); break;
                 case "restorePoint": RestorePoint(); break;
                 case "folder": Process.Start(new ProcessStartInfo(AppContext.BaseDirectory) { UseShellExecute = true })?.Dispose(); break;
                 default: if (!Hub.Tell(Hub.Background, text)) { StartBackground(); if (!Hub.Tell(Hub.Background, text)) { Log.Write("The background part does not answer"); _window.Send("{\"why\":\"refused\",\"state\":{}}"); } } break;
@@ -79,6 +80,13 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
     {
         Say("picking"); string done = Path.Combine(data, "added.json"); File.Delete(done);
         Side(() => { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { CreateNoWindow = true, ArgumentList = { "--picture", data, file } })!; p.WaitForExit(60000); return p.HasExited ? p.ExitCode : 9; }, code => { if (code == 0 && new Store(data).Read<string>("added.json") is { } id) Hub.Tell(Hub.Background, JsonSerializer.Serialize(new { cmd = "added", id })); else Say(code == 3 ? "tooSmall" : "noPicture"); });
+    }
+
+    /// <summary>The window of Wallpaper Engine, or its page on Steam. The page cannot name an address, there are only these two.</summary>
+    void OpenEngine()
+    {
+        string how = MovingWallpaper.Open(); Say(how); if (how != "engineOpen") return; Hub.Tell(Hub.Background, "{\"cmd\":\"engineOpened\"}");
+        Side(() => { Thread.Sleep(15000); return MovingWallpaper.Runs ? 0 : 1; }, code => { if (code == 1) MovingWallpaper.BySteam(); });                  // it did not start this way: then the way of the Start menu
     }
 
     /// <summary>Windows' own safety net. It needs an administrator, so Windows asks. The app itself never has these rights.</summary>

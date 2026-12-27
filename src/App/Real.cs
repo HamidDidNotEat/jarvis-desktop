@@ -65,20 +65,73 @@ sealed class WindowPaint(Func<uint, bool>? only = null) : IDisposable
     public void Dispose() { (_corner, _caption, _text) = (0, Default, Default); Back(); }
 }
 
-/// <summary>Wallpaper Engine draws over the desktop picture of Windows. For a look with a picture of its own it stops (and frees its memory), for "still" it only stands still. It is never started by us.</summary>
-sealed class MovingWallpaper
+/// <summary>What the app has to remember about Wallpaper Engine. Own = it already belonged to the user's own desktop, before this app. Told = the last thing we told it, null = nobody knows (the user was in its window).</summary>
+public sealed record EngineState(bool Own, string? Told);
+
+/// <summary>
+/// Wallpaper Engine draws over the desktop picture of Windows. For a look with a picture of its own it stops (and frees its memory), for "still"
+/// it only stands still. It is only started when the user has chosen "Animated". The commands play, pause and stop are its official ones.
+/// Its window has no official command. "-showbrowse" is what its own launcher uses; when that does not work, Steam opens it.
+/// </summary>
+sealed class MovingWallpaper(Store store)
 {
-    string _told = "play";
-    public static string? Program { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\WallpaperEngine"); return k?.GetValue("installPath") is string p && File.Exists(p) ? p : null; } }
+    const string App = "431960", OnSteam = "steam://rungameid/" + App, Shop = "https://store.steampowered.com/app/" + App + "/Wallpaper_Engine/";
+    EngineState _state = store.Read<EngineState>("engine.json") ?? new(false, "play"); void Save(EngineState s) { if (s == _state) return; _state = s; store.Write("engine.json", s); }
+
+    public static string? Program { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\WallpaperEngine"); return Hide ? null : k?.GetValue("installPath") is string p && File.Exists(p) ? p : null; } }
+    /// <summary>Steam has it, but it was never started: then only Steam knows where it is.</summary>
+    static bool SteamHasIt { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\Apps\" + App); return !Hide && k?.GetValue("Installed") is int n && n != 0; } }
+    /// <summary>For tests: as if it were not installed.</summary>
+    static bool Hide =>
+#if DEBUG
+        Environment.GetEnvironmentVariable("JARVIS_NO_ENGINE") != null;
+#else
+        false;
+#endif
+    public static bool There => Program != null || SteamHasIt;
     public static bool Runs { get { foreach (string n in new[] { "wallpaper64", "wallpaper32" }) { var all = Process.GetProcessesByName(n); foreach (var p in all) p.Dispose(); if (all.Length > 0) return true; } return false; } }
+    static bool StartsWithWindows { get { using var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Wallpaper Engine Service"); if (service?.GetValue("Start") is 2) return true; using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"); return run?.GetValueNames().Any(n => (run.GetValue(n) as string)?.Contains("wallpaper_engine", StringComparison.OrdinalIgnoreCase) == true) == true; } }
+
+    /// <summary>Its desktop can be seen now, as far as we know.</summary>
+    public bool Shows => Runs && _state.Told != "stop";
+    public bool Own => _state.Own; public bool Touched => _state.Told is "stop" or "pause";
+    /// <summary>Called while the user's own Windows is in use: is it part of it?</summary>
+    public void Note() => Save(_state with { Own = Program != null && (Runs || StartsWithWindows) });
+    /// <summary>The user goes into its window and may change anything there. So the next look says again what it wants.</summary>
+    public void Forget() => Save(_state with { Told = null });
+
+    /// <param name="start">The look needs it: start it when it does not run.</param>
     /// <returns>False: it does not run (yet).</returns>
-    public bool Tell(string what)
+    public bool Tell(string what, bool start = false)
     {
-        if (what == _told) return true; if (Program is not { } program || !Runs) return false;
-        try { Process.Start(new ProcessStartInfo(program, "-control " + what) { CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(program)! })?.Dispose(); _told = what; Log.Write("Wallpaper Engine: " + what); } catch (System.ComponentModel.Win32Exception e) { Log.Write("Wallpaper Engine did not answer: " + e.Message); } return true;
+        if (Program is not { } program) return true; if (!Runs) { if (start) Run(program, "-silent"); Save(_state with { Told = "play" }); return what == "play"; }                       // it always begins with playing. Anything else is said when it is there
+        if (what == _state.Told) return true; if (Run(program, "-control " + what)) Save(_state with { Told = what }); return true;
+    }
+    static bool Run(string program, string arguments)
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("JARVIS_PRETEND") != null) { Log.Write("Would run " + Path.GetFileName(program) + " " + arguments); return true; }
+#endif
+        try { Process.Start(new ProcessStartInfo(program, arguments) { CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(program)! })?.Dispose(); Log.Write("Wallpaper Engine: " + arguments); return true; } catch (System.ComponentModel.Win32Exception e) { Log.Write("Wallpaper Engine did not start: " + e.Message); return false; }
+    }
+
+    /// <summary>Opens its window, where the user chooses. Not installed: its page on Steam, in the browser. Returns which of the two.</summary>
+    public static string Open()
+    {
+        Win32.AllowSetForegroundWindow(uint.MaxValue);
+        if (Program is { } program) { string launcher = Path.Combine(Path.GetDirectoryName(program)!, "launcher.exe"); if (Run(!Runs && File.Exists(launcher) ? launcher : program, "-showbrowse")) return "engineOpen"; }
+        return BySteam() ? "engineOpen" : Web(Shop) ? "enginePage" : "engineFail";
+    }
+    /// <summary>The way the Start menu opens it.</summary>
+    public static bool BySteam() => There && Web(OnSteam);
+    static bool Web(string address)
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("JARVIS_PRETEND") != null) { Log.Write("Would open " + address); return true; }
+#endif
+        try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose(); return true; } catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException) { Log.Write("Could not open " + address + ": " + e.Message); return false; }
     }
 }
-
 /// <summary>Starting with Windows: one line in the list of the signed-in user, the same that Task Manager shows under "Startup apps".</summary>
 static class Autostart
 {
