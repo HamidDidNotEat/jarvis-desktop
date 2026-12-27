@@ -365,7 +365,7 @@
   /* ---------- when something happened ---------- */
   App.on(why => {
     if (why === 'tick') { left.textContent = App.state.keepLeft; if (waiting && performance.now() - askedAt > 1500) { waiting = ''; for (const b of $$('.g-btn', keep)) b.disabled = false; } return; } // no answer: ask again
-    if (why === 'measure') { if (!App.state.measuring) measured = Desk.time(); if (page === 'performance') perf(); return; }
+    if (why === 'measure') { if (App.state.measuring) { if (page === 'performance') perf(); return; } measured = Desk.time(); paint(true); if (page === 'performance') draw(); return; } // new numbers: everywhere where one stands
     if (why === 'plan') return planned(); if (why === 'picking') return say('Reading the colors of your picture.'); if (why === 'picked') return; if (why === 'noPicture') return say('This picture could not be read.'); if (why === 'tooSmall') return say('This picture is too small for a desktop.'); if (why === 'restoring') return say('Windows is asking for an administrator.');
     waiting = ''; for (const b of $$('.g-btn', keep)) b.disabled = false;
     if (['select', 'variant'].includes(why) && point && !calm.matches && document.startViewTransition) drop(point, () => redraw(true)); else redraw();

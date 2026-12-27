@@ -43,7 +43,7 @@ sealed class JarvisApp : IDisposable
     {
         var l = Looks.Of(chosen); if (Practice) { Dress(l); return; } bool strip = Strip(l); if (!strip) Dress(l);
         _changing = true; SetTimer(_hub.Hwnd, DressTimer, 2500, 0);
-        _changer.Ask(new(chosen, true, strip, false, _walls), a => { KillTimer(_hub.Hwnd, DressTimer); _changing = false; _changes = a?.List ?? _changes; _refused = a?.Refused ?? ["Windows did not answer in time"]; if (_refused.Count > 0) Log.Write("Not changed: " + string.Join(", ", _refused)); Dress(l); _store.Load(_engine); Facts("changed"); });
+        _changer.Ask(new(chosen, true, strip, false, _walls), a => { KillTimer(_hub.Hwnd, DressTimer); _changing = false; _changes = a?.List ?? _changes; _refused = a?.Refused ?? ["Windows did not answer in time"]; if (_refused.Count > 0) Log.Write("Not changed: " + string.Join(", ", _refused)); Dress(l); if (a?.Changed > 0) _bars.NewPicture(); _store.Load(_engine); Facts("changed"); });
     }
     bool Strip(Look l) => _switches.OwnSpace && (l.Bar is "island" or "strip" || l.Dock == "side");
     void Dress(Look l)

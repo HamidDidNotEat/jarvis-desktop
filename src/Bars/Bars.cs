@@ -207,6 +207,8 @@ public sealed class Bars : IDisposable
         }
         return false;
     }
+    /// <summary>The desktop has another picture. Windows fades it in for about a second, then the glass is made again.</summary>
+    public void NewPicture() { if (_style?.Glass == true) SetTimer(_hwnd, GlassTimer, 1500, 0); }
     /// <summary>Explorer has started again: it has forgotten our strips.</summary>
     public void ExplorerBack() { if (_style != null) SetTimer(_hwnd, ScreenTimer, 1500, 0); }
 
