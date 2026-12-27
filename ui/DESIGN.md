@@ -4,7 +4,7 @@ One glass window. A list of names on the left, one page on the right. "Your desk
 
 ## Files
 - `index.html` loads: `host.js` (demo or app), `shared\` (icons, data, desk, app, shell), `stage.js` + `stage.css` (the map, classes `m-`), `ui.js` + `style.css` (frame and pages, classes `g-`). `desk.css` owns short names like `.bar`, `.title`, `.win`: never use those elsewhere
-- `shared\` started as a copy of `design\shared\`. New there: `Desk.update(look, still)`, `App.state.practice` (demo: `?practice=1`), the icon `restore`, and what Windows can really do (corners 0, 4, 8; title bars none, tinted, dark)
+- `shared\` belongs to the page and to the background part (see `tools\`). In it: `Desk.update(look, still)`, `App.state.practice` (demo: `?practice=1`), the icon `restore`, and what Windows can really do (corners 0, 4, 8; title bars none, tinted, dark)
 - Test: `node tests\hands.mjs [picture.png]` (browser on port 9333). It uses real mouse and keys, a slow Windows, and checks every label in all looks with all bars and docks in four window sizes. `node tests\contrast.mjs` measures the contrast of all text from real pictures
 
 ## Rules for the code

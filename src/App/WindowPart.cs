@@ -20,6 +20,8 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
         _window.OnMessage = FromPage; _window.OnClosed = () => { _meter?.Dispose(); Win32.PostQuitMessage(0); };
 #if DEBUG
         _window.TestPort = port;
+#else
+        _ = port;
 #endif
         hub.OnText = text => { switch (text) { case "show": _window.Open(); break; case "close": _window.Close(); break; default: FromBackground(text); break; } };
         hub.OnTimer = _ => Measure();
