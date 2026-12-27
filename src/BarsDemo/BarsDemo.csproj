@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>bars-demo</AssemblyName><RootNamespace>JarvisDesktop.BarsDemo</RootNamespace>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection><TieredPGO>false</TieredPGO><ApplicationManifest>..\App\app.manifest</ApplicationManifest></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Bars\Bars.csproj" /></ItemGroup>
+</Project>
