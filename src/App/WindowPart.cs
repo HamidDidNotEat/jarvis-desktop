@@ -60,7 +60,7 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
                 default: if (!Hub.Tell(Hub.Background, text)) { StartBackground(); if (!Hub.Tell(Hub.Background, text)) { Log.Write("The background part does not answer"); _window.Send("{\"why\":\"refused\",\"state\":{}}"); } } break;
             }
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { Log.Write("Refused a message of the page: " + e.Message); }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { Log.Error("Refused a message of the page", e); }
     }
 
     // ---- a picture of the user. The page only asks for the dialog of Windows, it never names a file itself
@@ -95,10 +95,10 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
         Say("restoring"); Side(() =>
         {
             try { using var p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"try { Checkpoint-Computer -Description 'Before Jarvis Desktop' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; exit 0 } catch { exit 3 }\"") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }); if (p == null) return 9; p.WaitForExit(180000); return p.HasExited ? p.ExitCode : 9; }
-            catch (System.ComponentModel.Win32Exception) { return 5; }                                                                                              // the user said no
+            catch (System.ComponentModel.Win32Exception oops) { Log.Quiet(oops); return 5; }                                                                                              // the user said no
         }, code => Say(code switch { 0 => "restored", 5 => "restoreNo", _ => "restoreOff" }));
     }
-    void Side(Func<int> job, Action<int> then) => ThreadPool.UnsafeQueueUserWorkItem(_ => { int code; try { code = job(); } catch (Exception e) { Log.Write("On the side: " + e.Message); code = 9; } hub.Post(_ => then(code), null); }, null);
+    void Side(Func<int> job, Action<int> then) => ThreadPool.UnsafeQueueUserWorkItem(_ => { int code; try { code = job(); } catch (Exception e) { Log.Error("On the side", e); code = 9; } hub.Post(_ => then(code), null); }, null);
     void Say(string why) => _window.Send(JsonSerializer.Serialize(new { why, state = new { } }, Json));
 
     // ---- the meter

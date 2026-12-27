@@ -42,7 +42,7 @@ public static unsafe partial class Apps
             if (Directory.Exists(folder)) foreach (string file in Directory.GetFiles(folder, "*.lnk")) { int place = bytes == null ? found.Count : At(Path.GetFileName(file)); if (place >= 0 && Read(file) is { } app) found.Add((place, app)); }   // a file that is not in the order is a leftover
             foreach (Match m in StoreId().Matches(order)) if (!found.Any(f => Is(f.App.Id, m.Value)) && Read(@"shell:AppsFolder\" + m.Value) is { } app) found.Add((At(m.Value), app with { Id = m.Value }));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Quiet(e); }
         return found.OrderBy(f => f.Place).Select(f => f.App).ToList();
     }
     [GeneratedRegex(@"[A-Za-z0-9.\-]{3,60}_[a-z0-9]{13}![A-Za-z0-9.\-_]{1,60}")] private static partial Regex StoreId();
@@ -72,7 +72,7 @@ public static unsafe partial class Apps
     /// <summary>One line that says what a program is, from the program file itself.</summary>
     public static string About(string exe, string name)
     {
-        try { var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe); foreach (string? s in new[] { v.FileDescription, v.CompanyName }) if (s?.Trim() is { Length: > 1 and < 60 } t && !t.Equals(name, StringComparison.OrdinalIgnoreCase) && !t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return t; } catch (IOException) { }
+        try { var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe); foreach (string? s in new[] { v.FileDescription, v.CompanyName }) if (s?.Trim() is { Length: > 1 and < 60 } t && !t.Equals(name, StringComparison.OrdinalIgnoreCase) && !t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return t; } catch (IOException oops) { Log.Quiet(oops); }
         return "Program";
     }
     /// <summary>How often Windows has seen each program being started. It keeps this list itself, for its own Start menu. We only read it.</summary>
@@ -106,7 +106,7 @@ public static unsafe partial class Apps
         if (id != null && Read(@"shell:AppsFolder\" + id) is { } known) return known with { Exe = exe ?? known.Exe, Id = id };
         return exe == null ? new(title, "", null, id) : new(Read(exe)?.Name is { } name ? Description(exe) ?? name : Path.GetFileNameWithoutExtension(exe), exe, exe, id);
     }
-    static string? Description(string exe) { try { var d = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileDescription?.Trim(); return d is { Length: > 1 and < 40 } ? d : null; } catch (IOException) { return null; } }
+    static string? Description(string exe) { try { var d = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileDescription?.Trim(); return d is { Length: > 1 and < 40 } ? d : null; } catch (IOException oops) { Log.Quiet(oops); return null; } }
     static string? WindowId(nint h)
     {
         if (SHGetPropertyStoreForWindow(h, new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), out void* store) < 0) return null;

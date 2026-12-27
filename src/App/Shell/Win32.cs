@@ -69,11 +69,3 @@ static class Win32
 
     public static uint BgrOf(string rgb) { uint c = Convert.ToUInt32(rgb.TrimStart('#'), 16); return (c & 0xFF) << 16 | c & 0xFF00 | c >> 16; }
 }
-
-/// <summary>A small log for the case that something goes wrong. It never grows beyond about 200 KB.</summary>
-static class Log
-{
-    static string? _file;
-    public static void Start(string folder) { Directory.CreateDirectory(folder); _file = Path.Combine(folder, "log.txt"); if (File.Exists(_file) && new FileInfo(_file).Length > 200_000) File.Move(_file, _file + ".old", true); }
-    public static void Write(string text) { if (_file == null) return; try { File.AppendAllText(_file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}{Environment.NewLine}"); } catch (IOException) { } }
-}

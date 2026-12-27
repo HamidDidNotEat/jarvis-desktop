@@ -120,7 +120,7 @@ static class Hdr
                 var white = new INFO { Type = 11, Size = 24, A = ps[i].TA, Id = ps[i].TId }; if (DisplayConfigGetDeviceInfo(ref white) == 0) nits = Math.Max(nits, white.Value / 1000.0 * 80);
             }
         }
-        catch (EntryPointNotFoundException) { }
+        catch (EntryPointNotFoundException oops) { Log.Quiet(oops); }
         return nits <= 80 ? (byte)115 : (byte)Math.Round(255 * Math.Pow(80 / nits, 1 / 2.2));
     }
 }

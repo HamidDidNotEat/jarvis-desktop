@@ -18,7 +18,7 @@ static class PaintTest
             nint c = Window(3); Pump(700); Check("a window that opens later gets them too", Corner(c) == 1); paint.Wear(4, null); Pump(100); Check("slightly round", Corner(a) == 3 && Corner(c) == 3); paint.Wear(8, null); Pump(100); Check("back: as Windows decides, and the window with its own wish has it again", Corner(a) == 0 && Corner(b) == 2 && Corner(c) == 0);
             for (int i = 0; i < 20; i++) { paint.Wear(0, 0x0D262B); GC.Collect(); GC.WaitForPendingFinalizers(); Pump(15); paint.Wear(8, null); GC.Collect(); Pump(5); } Check("on and off twenty times", Corner(a) == 0 && Corner(b) == 2);
         }
-        finally { foreach (var p in made) { try { p.Kill(); } catch (InvalidOperationException) { } } }
+        finally { foreach (var p in made) { try { p.Kill(); } catch (InvalidOperationException oops) { Log.Quiet(oops); } } }
         return wrong;
     }
 }

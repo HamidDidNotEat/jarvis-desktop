@@ -18,7 +18,7 @@ sealed class IconStore(string folder, Func<string, Process?> startHelper, Action
         if (target.Length == 0) return null; if (_icons.TryGetValue((target, size), out var known)) return known;
         string file = FileOf(folder, target, size); bool old = false;
         try { if (File.Exists(file)) { var b = File.ReadAllBytes(file); old = File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-14); int w = BitConverter.ToInt32(b, 0), h = BitConverter.ToInt32(b, 4); if (w is > 0 and < 1024 && h is > 0 and < 1024 && b.Length == 8 + w * h * 4) _icons[(target, size)] = new(b.AsSpan(8), w, h); } }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Log.Quiet(e); }
         _icons.TryGetValue((target, size), out var icon); if ((icon == null || old) && _asked.Add((target, size))) { if (!_wanted.TryGetValue(size, out var set)) _wanted[size] = set = []; set.Add(target); }
         return icon;
     }
@@ -34,7 +34,7 @@ sealed class IconStore(string folder, Func<string, Process?> startHelper, Action
                 Directory.CreateDirectory(folder); File.WriteAllLines(Path.Combine(folder, "wanted.txt"), targets); using var h = startHelper($"--icons \"{folder}\" {size}");
                 if (h != null && !h.WaitForExit(15000)) h.Kill();
             }
-            catch (Exception e) { Bars.Report("Icons: " + e.Message); }
+            catch (Exception e) { Log.Error("Icons", e); }
             Bars.OnMain(() => { _busy = false; if (_gone) return; foreach (string t in targets) if (_icons.Remove((t, size), out var old)) old?.Dispose(); changed(); Fetch(); });
         }, null);
     }

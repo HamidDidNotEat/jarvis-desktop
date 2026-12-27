@@ -39,12 +39,12 @@ static class VmCheck
         if (!IsVm && Fake == null) { Win32.MessageBox(0, "This test really changes Windows, so it only runs in the virtual machine.\n\nNothing was changed.", "Jarvis Desktop", 0x30); return 2; }
         if (Box("This tries every look for real, takes pictures and then puts everything back. It takes about two minutes.\n\nPlease do not touch the mouse during that time. Start?", "Jarvis Desktop: test in the virtual machine", 0x24) != 6) return 0;
         _folder = Fake != null ? Path.Combine(Fake, "report") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Jarvis report"); Directory.CreateDirectory(_folder); foreach (string f in Directory.GetFiles(_folder)) File.Delete(f);
-        string data = Path.Combine(Path.GetTempPath(), "Jarvis check"); if (Directory.Exists(data)) Directory.Delete(data, true); Directory.CreateDirectory(data); Log.Start(data);
+        string data = Path.Combine(Path.GetTempPath(), "Jarvis check"); if (Directory.Exists(data)) Directory.Delete(data, true); Directory.CreateDirectory(data); Log.Start(data, "check");
         if (Hub.Tell(Hub.Background, "quit")) Thread.Sleep(2500);
         if (Fake == null && new SettingsEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis Desktop")).Originals.Count > 0) { Win32.MessageBox(0, "A look is in use. Please put everything back in the app first (page \"Go back\"), then start this test again.", "Jarvis Desktop", 0x30); return 3; }
         using var hub = new Hub(Hub.Window); SynchronizationContext.SetSynchronizationContext(hub); var done = All(hub, data); done.ContinueWith(_ => hub.Post(_ => Win32.PostQuitMessage(0), null), TaskScheduler.Default); Hub.Loop();
         if (done.Exception is { } e) { Bad.Add("stopped"); Say("STOPPED BY AN ERROR: " + e.InnerException); }
-        Say(""); Say(Bad.Count == 0 ? "RESULT: all fine." : $"RESULT: {Bad.Count} wrong: " + string.Join("; ", Bad)); Say(""); Say("The log of the app:"); try { Say(File.ReadAllText(Path.Combine(data, "log.txt"))); } catch (IOException) { }
+        Say(""); Say(Bad.Count == 0 ? "RESULT: all fine." : $"RESULT: {Bad.Count} wrong: " + string.Join("; ", Bad)); Say(""); Say("The log of the app:"); try { Say(File.ReadAllText(Path.Combine(data, "log.txt"))); } catch (IOException oops) { Log.Quiet(oops); }
         bool copied = Fake == null && Copy(hub.Hwnd, _text.ToString()); Box((Bad.Count == 0 ? "All fine." : $"{Bad.Count} things are not right yet.") + "\n\nThe folder \"Jarvis report\" is on this desktop, with pictures.\n" + (copied ? "The text of the report is in the clipboard: you can paste it into the chat with Claude right now." : "Please open report.txt in it, copy everything and paste it into the chat with Claude."), "Jarvis Desktop: the test is done", 0x40); return Bad.Count == 0 ? 0 : 1;
     }
 

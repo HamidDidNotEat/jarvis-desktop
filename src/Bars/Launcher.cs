@@ -32,7 +32,7 @@ sealed class Launcher : Sheet
                 using var h = _start($"--apps \"{_folder}\" {size}"); var seen = _list.Written; int icons = 0;
                 for (int i = 0; h != null && !h.WaitForExit(400); i++) { if (i > 600) { h.Kill(); break; } if (_list.Written is var now && now != seen) { seen = now; Bars.OnMain(Fresh); } else if (_open && ++icons % 4 == 0) Bars.OnMain(() => { if (_open) { _icons.Clear(); Show(Place); } }); }
             }
-            catch (Exception e) { Bars.Report("Programs: " + e.Message); }
+            catch (Exception e) { Log.Error("Programs", e); }
             Bars.OnMain(() => { _fetching = false; Fresh(); });
         }, null);
         void Fresh() { if (!_open) return; string? was = _chosen < _found.Count ? _found[_chosen].Target : null; _list.Load(); _icons.Clear(); int first = _first; Find(); if (was != null && _found.FindIndex(f => f.Target == was) is > 0 and var at) { _first = Math.Min(first, Math.Max(0, _found.Count - Rows)); Choose(at); } }

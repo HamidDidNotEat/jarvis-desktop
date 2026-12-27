@@ -52,7 +52,7 @@ sealed class Hub : SynchronizationContext, IDisposable
                 case 0x16: if (w != 0) OnSessionEnd?.Invoke(); return 0;
             }
         }
-        catch (Exception e) { Log.Write("Error: " + e); }
+        catch (Exception e) { Log.Error("Error", e); }
         return DefWindowProc(h, m, w, l);
     }
 

@@ -14,7 +14,7 @@ public sealed class Store(string folder)
     /// <summary>Two short runs may want to add a picture at the same moment. One after the other, so that none gets lost.</summary>
     public void ChangePictures(Action<List<Wall>> change)
     {
-        using var turn = new Mutex(false, @"Local\JarvisDesktop.pictures"); bool mine = false; try { mine = turn.WaitOne(10000); } catch (AbandonedMutexException) { mine = true; }
+        using var turn = new Mutex(false, @"Local\JarvisDesktop.pictures"); bool mine = false; try { mine = turn.WaitOne(10000); } catch (AbandonedMutexException oops) { Log.Quiet(oops); mine = true; }
         try { var all = Pictures; change(all); Pictures = all; } finally { if (mine) turn.ReleaseMutex(); }
     }
     public List<MyLook> Looks { get => Read<List<MyLook>>("looks.json") ?? []; set => Files.Write(At("looks.json"), JsonSerializer.SerializeToUtf8Bytes(value, Json)); }
@@ -22,7 +22,7 @@ public sealed class Store(string folder)
     public T? Read<T>(string name) where T : class
     {
         string file = At(name); if (!File.Exists(file)) return null;
-        try { return JsonSerializer.Deserialize<T>(File.ReadAllBytes(file), Json); } catch (JsonException) { File.Move(file, file + ".broken", true); return null; } catch (IOException) { return null; }
+        try { return JsonSerializer.Deserialize<T>(File.ReadAllBytes(file), Json); } catch (JsonException oops) { Log.Quiet(oops); File.Move(file, file + ".broken", true); return null; } catch (IOException oops) { Log.Quiet(oops); return null; }
     }
     public void Write<T>(string name, T value) => Files.Write(At(name), JsonSerializer.SerializeToUtf8Bytes(value, Json));
     /// <summary>Everybody who asks for looks uses the same lists.</summary>

@@ -99,7 +99,7 @@ public sealed class Bars : IDisposable
             if (style.Dock != "none") { _dock = new(this, style.Dock == "side"); _dock.Pins(Apps.Pinned()); _edge = new(() => { if (_dock is { Wanted: false }) { _called = true; Look(); } }); }
             _launcher = new(this, _o.Folder, _o.StartHelper); Look(); if (_space && !_o.Hidden) Reserve();
         }
-        catch (Exception e) { Report("could not be shown: " + e); Clear(); _style = null; }
+        catch (Exception e) { Log.Error("could not be shown", e); Clear(); _style = null; }
     }
     /// <summary>The bar over the full width and the island get a strip of their own. The two small corners do not: they step aside for maximized windows.</summary>
     void Reserve()
@@ -182,7 +182,7 @@ public sealed class Bars : IDisposable
         switch (what) { case "canvas": AllWindows(); break; case "window": OpenWindow(); break; case "lock": LockWorkStation(); break; case "sleep": SetSuspendState(false, false, false); break; case "signout": Apps.Start("shutdown.exe", "/l"); break; case "restart": Apps.Start("shutdown.exe", "/r /t 0"); break; case "off": Apps.Start("shutdown.exe", "/s /hybrid /t 0"); break; }
     }
 
-    static nint Dispatch(nint h, uint m, nint w, nint l) { if (_one is { } b && b._hwnd == h) try { if (b.Handle(m, w, l)) return 0; } catch (Exception e) { Report("Error: " + e); } return DefWindowProc(h, m, w, l); }
+    static nint Dispatch(nint h, uint m, nint w, nint l) { if (_one is { } b && b._hwnd == h) try { if (b.Handle(m, w, l)) return 0; } catch (Exception e) { Log.Error("Error", e); } return DefWindowProc(h, m, w, l); }
     bool Handle(uint m, nint w, nint l)
     {
         if (m == ShellMessage)

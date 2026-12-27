@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><AssemblyName>JarvisDesktop.Canvas</AssemblyName><RootNamespace>JarvisDesktop.Canvas</RootNamespace></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Core\Core.csproj" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="JarvisDesktop.Bars" /><InternalsVisibleTo Include="JarvisDesktop" /><InternalsVisibleTo Include="bars-demo" /></ItemGroup>
 </Project>

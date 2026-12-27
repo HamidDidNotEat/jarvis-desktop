@@ -25,8 +25,13 @@ sealed class AppList(string folder)
     /// </summary>
     public static int Run(string folder, int size)
     {
+        using var turn = new Mutex(false, @"Local\JarvisDesktop.apps"); try { if (!turn.WaitOne(90000)) return 2; } catch (AbandonedMutexException e) { Log.Quiet(e); }                       // after a restart of the app the run of the one before may still be going
+        try { return Make(folder, size); } finally { turn.ReleaseMutex(); }
+    }
+    static int Make(string folder, int size)
+    {
         Directory.CreateDirectory(folder); var all = Apps.All(); if (all.Count == 0) return 1; string file = Path.Combine(folder, "apps.txt"); var about = Known(file); all = [.. all.OrderByDescending(a => a.Used)];
-        void Write() { File.WriteAllLines(file + ".new", all.Select(a => string.Join('\t', a.Name, a.Target, about.GetValueOrDefault(a.Target, a.About), a.Used.ToString(CultureInfo.InvariantCulture)))); File.Move(file + ".new", file, true); }
+        void Write() { File.WriteAllLines(file + ".new", all.Select(a => string.Join('\t', a.Name, a.Target, about.GetValueOrDefault(a.Target, a.About), a.Used.ToString(CultureInfo.InvariantCulture)))); for (int i = 0; ; i++) try { File.Move(file + ".new", file, true); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 20) { Log.Quiet(e); Thread.Sleep(100); } }          // the app reads it just now
         var missing = all.Select(a => a.Target).Where(t => !File.Exists(IconStore.FileOf(folder, t, size))).ToList(); Write(); IconStore.Write(folder, size, missing.Take(30)); bool more = false;
         foreach (var a in all) if (a.Exe != null && !about.ContainsKey(a.Target)) { about[a.Target] = Apps.About(a.Exe, a.Name); more = true; } if (more) Write(); IconStore.Write(folder, size, missing.Skip(30)); return 0;
     }
@@ -36,11 +41,11 @@ sealed class AppList(string folder)
     public DateTime Written => File.GetLastWriteTimeUtc(FileName);
     public void Load()
     {
-        _files = _emoji = null; try { _used = File.Exists(UsedFile) ? JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllBytes(UsedFile)) ?? [] : []; } catch (Exception e) when (e is JsonException or IOException) { _used = []; }
-        try { _apps = !File.Exists(FileName) ? [] : [.. File.ReadLines(FileName).Select(l => l.Split('\t')).Where(l => l.Length == 4).DistinctBy(l => l[1]).Select(l => new Found(Kind.App, l[0], l[2], l[1], Used: int.Parse(l[3], CultureInfo.InvariantCulture) + 4 * _used.GetValueOrDefault(l[1])))]; } catch (IOException) { _apps = []; }
+        _files = _emoji = null; try { _used = File.Exists(UsedFile) ? JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllBytes(UsedFile)) ?? [] : []; } catch (Exception e) when (e is JsonException or IOException) { Log.Quiet(e); _used = []; }
+        try { _apps = !File.Exists(FileName) ? [] : [.. File.ReadLines(FileName).Select(l => l.Split('\t')).Where(l => l.Length == 4).DistinctBy(l => l[1]).Select(l => new Found(Kind.App, l[0], l[2], l[1], Used: int.Parse(l[3], CultureInfo.InvariantCulture) + 4 * _used.GetValueOrDefault(l[1])))]; } catch (IOException oops) { Log.Quiet(oops); _apps = []; }
     }
     public void Forget() { _apps = []; _files = _emoji = null; }
-    public void Count(Found f) { if (f.Kind != Kind.App) return; _used[f.Target] = _used.GetValueOrDefault(f.Target) + 1; try { Directory.CreateDirectory(folder); File.WriteAllBytes(UsedFile, JsonSerializer.SerializeToUtf8Bytes(_used)); } catch (IOException) { } }
+    public void Count(Found f) { if (f.Kind != Kind.App) return; _used[f.Target] = _used.GetValueOrDefault(f.Target) + 1; try { Directory.CreateDirectory(folder); File.WriteAllBytes(UsedFile, JsonSerializer.SerializeToUtf8Bytes(_used)); } catch (IOException oops) { Log.Quiet(oops); } }
 
     public static readonly Found[] Commands =
     [
@@ -83,7 +88,7 @@ sealed class AppList(string folder)
     static List<Found> Recent()
     {
         try { var d = new DirectoryInfo(Environment.GetFolderPath(Environment.SpecialFolder.Recent)); return [.. d.GetFiles("*.lnk").OrderByDescending(f => f.LastWriteTimeUtc).Take(300).Select(f => new Found(Kind.File, Path.GetFileNameWithoutExtension(f.Name), "Used " + Ago(f.LastWriteTime), f.FullName, Path.GetFileNameWithoutExtension(f.Name).Contains('.') ? "file" : "folder"))]; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Quiet(e); return []; }
     }
     static string Ago(DateTime t) { int d = (DateTime.Today - t.Date).Days; return d <= 0 ? "today at " + t.ToString("HH:mm", CultureInfo.InvariantCulture) : d == 1 ? "yesterday" : d < 30 ? d + " days ago" : "on " + t.ToString("d MMMM", CultureInfo.GetCultureInfo("en-GB")); }
     static List<Found> Emoji()

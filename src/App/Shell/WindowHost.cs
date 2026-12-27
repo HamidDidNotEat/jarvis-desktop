@@ -26,7 +26,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
     public void Open(string ground = "#101113")
     {
         if (IsOpen) { if (IsIconic(_hwnd)) ShowWindow(_hwnd, 9); SetForegroundWindow(_hwnd); return; }
-        try { CreateFrame(ground); MakeView(ground); } catch (Exception e) { Log.Write("The window could not be opened: " + e); Close(); }
+        try { CreateFrame(ground); MakeView(ground); } catch (Exception e) { Log.Error("The window could not be opened", e); Close(); }
     }
     int _again;
     /// <summary>Puts the page into the frame. Also used when the browser part has ended by itself: twice it is simply started again.</summary>
@@ -45,7 +45,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
             if (!IsOpen) { view.Close(); return; }
             _view = view; Prepare(view, ground); Fit(); view.CoreWebView2.Navigate(Start);
         }
-        catch (Exception e) { Log.Write("The page could not be opened: " + e); if (IsOpen && _again < 2) { _again++; await Task.Delay(700); if (IsOpen) MakeView(ground); } else Close(); }
+        catch (Exception e) { Log.Error("The page could not be opened", e); if (IsOpen && _again < 2) { _again++; await Task.Delay(700); if (IsOpen) MakeView(ground); } else Close(); }
     }
     void CreateFrame(string ground)
     {
@@ -85,7 +85,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         };
     }
 
-    public void Send(string json) { try { _view?.CoreWebView2.PostWebMessageAsJson(json); } catch (InvalidOperationException) { } }
+    public void Send(string json) { try { _view?.CoreWebView2.PostWebMessageAsJson(json); } catch (InvalidOperationException oops) { Log.Quiet(oops); } }
     public void Do(string? action) { switch (action) { case "minimize": ShowWindow(_hwnd, 6); break; case "maximize": ShowWindow(_hwnd, IsZoomed(_hwnd) ? 9 : 3); break; case "close": Close(); break; } }
 
     /// <summary>Only as big as the question "Keep this look?", at the bottom of the screen and above everything. And back again.</summary>
@@ -120,14 +120,14 @@ sealed class WindowHost(string uiFolder, string dataFolder)
                 case 0x10: Close(); return 0;
             }
         }
-        catch (Exception e) { Log.Write("Error in the window: " + e); }
+        catch (Exception e) { Log.Error("Error in the window", e); }
         return null;
     }
 
     public void Close()
     {
         if (_hwnd == 0) return;
-        var h = _hwnd; var view = _view; (_hwnd, _view, _small) = (0, null, false); try { view?.Close(); } catch (Exception e) { Log.Write("Closing: " + e.Message); }
+        var h = _hwnd; var view = _view; (_hwnd, _view, _small) = (0, null, false); try { view?.Close(); } catch (Exception e) { Log.Error("Closing", e); }
         DestroyWindow(h); DeleteObject(_ground); _open = null; OnClosed?.Invoke();
     }
 }

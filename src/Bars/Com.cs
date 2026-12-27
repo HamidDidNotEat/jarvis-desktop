@@ -41,7 +41,7 @@ static unsafe class Com
         [UnmanagedCallersOnly] static uint Drop(nint* me) { long left = Interlocked.Decrement(ref ((long*)me)[1]); if (left == 0) { GCHandle.FromIntPtr(me[2]).Free(); NativeMemory.Free(me); } return (uint)left; }
         // On x64 the caller cleans up, so a function may ignore the values it gets
         [UnmanagedCallersOnly] static int Call0(nint* me) => Run(me, 0); [UnmanagedCallersOnly] static int Call1(nint* me) => Run(me, 1); [UnmanagedCallersOnly] static int Call2(nint* me) => Run(me, 2); [UnmanagedCallersOnly] static int Call3(nint* me) => Run(me, 3); [UnmanagedCallersOnly] static int Call4(nint* me) => Run(me, 4);
-        static int Run(nint* me, int which) { try { Of(me)._action(which); } catch (Exception) { } return 0; }
+        static int Run(nint* me, int which) { try { Of(me)._action(which); } catch (Exception oops) { Log.Quiet(oops); } return 0; }
     }
 }
 

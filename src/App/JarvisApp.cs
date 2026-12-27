@@ -73,7 +73,7 @@ sealed class JarvisApp : IDisposable
     void Watch()
     {
         bool on = MovingWallpaper.Program != null && (_engineAsked || _look.Wall == Looks.Engine); if (on == (_watch != null)) return; if (!on) { _watch!.Dispose(); _watch = null; return; }
-        try { _watch = new(Path.GetDirectoryName(MovingWallpaper.Program)!, "config.json"); void Told(object s, FileSystemEventArgs e) => _hub.Post(_ => LookSoon(), null); _watch.Changed += Told; _watch.Created += Told; _watch.Renamed += Told; _watch.EnableRaisingEvents = true; } catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { Log.Write("Wallpaper Engine cannot be watched: " + e.Message); _watch?.Dispose(); _watch = null; }
+        try { _watch = new(Path.GetDirectoryName(MovingWallpaper.Program)!, "config.json"); void Told(object s, FileSystemEventArgs e) => _hub.Post(_ => LookSoon(), null); _watch.Changed += Told; _watch.Created += Told; _watch.Renamed += Told; _watch.EnableRaisingEvents = true; } catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { Log.Error("Wallpaper Engine cannot be watched", e); _watch?.Dispose(); _watch = null; }
     }
     /// <summary>Two looks: soon, and once more, because a big wallpaper needs some seconds until it is there. Never more, or a wallpaper with changing colors would change Windows without end.</summary>
     void LookSoon() { _engineLooks = 2; SetTimer(_hub.Hwnd, EngineLookTimer, 3500, 0); }
@@ -83,7 +83,7 @@ sealed class JarvisApp : IDisposable
         KillTimer(_hub.Hwnd, EngineLookTimer); if (_engineLooking || MovingWallpaper.Program == null || !_moving.Shows || _look.Wall != Looks.Engine && !((OwnDesktop || _look.IsOwn("wall")) && _moving.Own)) return; _engineLooking = true;
         ThreadPool.UnsafeQueueUserWorkItem(_ =>
         {
-            bool other = false; try { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--engine \"{_folder}\"") { CreateNoWindow = true }); other = p != null && p.WaitForExit(30000) && p.ExitCode == 0; } catch (Exception e) { Log.Write("The picture of Wallpaper Engine: " + e.Message); }
+            bool other = false; try { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--engine \"{_folder}\"") { CreateNoWindow = true }); other = p != null && p.WaitForExit(30000) && p.ExitCode == 0; } catch (Exception e) { Log.Error("The picture of Wallpaper Engine", e); }
             _hub.Post(_ =>
             {
                 _engineLooking = false; if (_ending) return; if (--_engineLooks > 0) SetTimer(_hub.Hwnd, EngineLookTimer, 12000, 0); if (!other) return; var before = Looks.WallOf(Looks.Engine);
@@ -93,7 +93,7 @@ sealed class JarvisApp : IDisposable
     }
 
     /// <summary>A small picture and the colors of the user's own Windows, for the previews. Made by the helper, while nothing is changed.</summary>
-    void Own() => ThreadPool.UnsafeQueueUserWorkItem(_ => { try { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--own \"{_folder}\"") { CreateNoWindow = true }); p?.WaitForExit(30000); } catch (Exception e) { Log.Write("The picture of your own desktop: " + e.Message); } _hub.Post(_ => { _store.Load(_engine); Facts("facts"); }, null); }, null);
+    void Own() => ThreadPool.UnsafeQueueUserWorkItem(_ => { try { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--own \"{_folder}\"") { CreateNoWindow = true }); p?.WaitForExit(30000); } catch (Exception e) { Log.Error("The picture of your own desktop", e); } _hub.Post(_ => { _store.Load(_engine); Facts("facts"); }, null); }, null);
 
     // ---- hotkeys. They sleep while a game or another full-screen program is in front
 
@@ -127,7 +127,7 @@ sealed class JarvisApp : IDisposable
     {
         switch (id)
         {
-            case PlacesTimer: KillTimer(_hub.Hwnd, PlacesTimer); if (!_hidden) try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--places \"{_folder}\"") { CreateNoWindow = true })?.Dispose(); } catch (Exception e) { Log.Write("Places of the icons: " + e.Message); } break;
+            case PlacesTimer: KillTimer(_hub.Hwnd, PlacesTimer); if (!_hidden) try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--places \"{_folder}\"") { CreateNoWindow = true })?.Dispose(); } catch (Exception e) { Log.Error("Places of the icons", e); } break;
             case DressTimer: KillTimer(_hub.Hwnd, DressTimer); if (_changing) Dress(Looks.Of(_desk.Active), File.Exists(Path.Combine(_folder, "icons.json"))); break;                  // Windows is slow today: do not keep the user waiting for bar and dock
             case EngineTimer: Moving(false); break;
             case EngineLookTimer: LookAtEngine(); break;
@@ -139,7 +139,7 @@ sealed class JarvisApp : IDisposable
     void Text(string text)
     {
         if (!text.StartsWith('{')) { Do(text); return; }
-        try { using var d = JsonDocument.Parse(text); FromWindow(d.RootElement); } catch (Exception e) { Log.Write("Refused a message of the window: " + e.Message); Tell("refused"); }
+        try { using var d = JsonDocument.Parse(text); FromWindow(d.RootElement); } catch (Exception e) { Log.Error("Refused a message of the window", e); Tell("refused"); }
     }
 
     /// <summary>The only things the window can ask for. Everything else is refused and logged.</summary>
@@ -200,7 +200,7 @@ sealed class JarvisApp : IDisposable
     void Remove(string id)
     {
         if (Looks.Pictures.FirstOrDefault(p => p.Id == id && id is not ("own" or Looks.Engine)) is not { } gone || _look.Wall == id) { Tell("refused"); return; } bool Uses(Chosen c) => c.Tunes.TryGetValue("wall", out var w) && w.GetString() == id; if (Looks.Mine.Any(l => Uses(l.State))) { Tell("refused"); return; }
-        _desk.Resolve(c => Uses(c) ? c with { Tunes = c.Tunes.Where(t => t.Key != "wall").ToDictionary() } : c); _store.ChangePictures(all => all.RemoveAll(p => p.Id == id)); try { File.Delete(gone.File); File.Delete(Path.Combine(_store.PicturesFolder, id + "-small.jpg")); } catch (IOException) { } _store.Load(_engine); Facts("facts");
+        _desk.Resolve(c => Uses(c) ? c with { Tunes = c.Tunes.Where(t => t.Key != "wall").ToDictionary() } : c); _store.ChangePictures(all => all.RemoveAll(p => p.Id == id)); try { File.Delete(gone.File); File.Delete(Path.Combine(_store.PicturesFolder, id + "-small.jpg")); } catch (IOException oops) { Log.Quiet(oops); } _store.Load(_engine); Facts("facts");
     }
 
     // ---- what the window knows
@@ -230,7 +230,7 @@ sealed class JarvisApp : IDisposable
     public void Dispose()
     {
         _ending = true; bool change = _changer.Busy || _engine.Originals.Count > 0; if (_desk.KeepLeft > 0) _desk.Revert(); Hub.Tell(Hub.Window, "close"); _canvas.Dispose(); _bars.Dispose(); _paint.Dispose(); _watch?.Dispose(); if (!(_hidden && Live.Os is WindowsItself) && _moving.Own && _moving.Touched) _moving.Tell("play"); _changer.Close();
-        if (change) try { _store.Write("order.json", new Order(Practice ? Chosen.MyWindows : _desk.Active, false, false, false, _walls)); Changer.Start(_folder).Dispose(); } catch (Exception e) { Log.Write("At the end: " + e.Message); }          // the Windows taskbar comes back, colors and picture of a kept look stay
+        if (change) try { _store.Write("order.json", new Order(Practice ? Chosen.MyWindows : _desk.Active, false, false, false, _walls)); Changer.Start(_folder).Dispose(); } catch (Exception e) { Log.Error("At the end", e); }          // the Windows taskbar comes back, colors and picture of a kept look stay
         _tray.Dispose(); for (int i = 1; i <= 6; i++) UnregisterHotKey(_hub.Hwnd, i);
     }
 }

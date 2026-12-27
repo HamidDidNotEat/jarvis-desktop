@@ -76,7 +76,7 @@ public static class Live
         {
             var s = x.Split('|'); if (s.Length < 2 || s[1].Length == 0 || !File.Exists(s[1])) return x;
             try { string to = Path.Combine(folder, "originals", "wallpaper-" + Math.Abs((long)s[1].ToLowerInvariant().Aggregate(17, (h, c) => unchecked(h * 31 + c))) + Path.GetExtension(s[1])); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Copy(s[1], to, true); return s[0] + "|" + s[1] + "|" + to; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return x; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Quiet(e); return x; }
         });
         return v with { Data = [.. data] };
     }
@@ -118,8 +118,8 @@ public sealed unsafe class WindowsItself : Os
     const string Shades = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
     public override (uint Start, uint Accent) Accent
     {
-        get { try { if (GetUserColorPreference(out var p, true) >= 0) return (p.Start, p.Accent); } catch (EntryPointNotFoundException) { } return Written(); }
-        set { try { var p = new Pref { Start = value.Start, Accent = value.Accent }; if (GetUserColorPreference(out _, false) >= 0) _ = SetUserColorPreference(p, true); } catch (EntryPointNotFoundException) { } }   // without it the registry values alone still work, after the next sign-in at the latest
+        get { try { if (GetUserColorPreference(out var p, true) >= 0) return (p.Start, p.Accent); } catch (EntryPointNotFoundException oops) { Log.Quiet(oops); } return Written(); }
+        set { try { var p = new Pref { Start = value.Start, Accent = value.Accent }; if (GetUserColorPreference(out _, false) >= 0) _ = SetUserColorPreference(p, true); } catch (EntryPointNotFoundException oops) { Log.Quiet(oops); } }   // without it the registry values alone still work, after the next sign-in at the latest
     }
     static (uint, uint) Written() { using var k = Reg.User.OpenSubKey(Shades); return (unchecked((uint)(k?.GetValue("StartColorMenu") as int? ?? 0)), unchecked((uint)(k?.GetValue("AccentColorMenu") as int? ?? 0))); }
 

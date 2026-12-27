@@ -30,7 +30,7 @@ sealed class Net : IDisposable
     {
         var now = Link.None;
         try { foreach (var n in NetworkInterface.GetAllNetworkInterfaces()) if (n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(IPAddress.Any))) { now = n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? Link.Wifi : Link.Cable; if (now == Link.Cable) break; } }
-        catch (NetworkInformationException) { }
+        catch (NetworkInformationException oops) { Log.Quiet(oops); }
         if (now == Link) return; Link = now; _changed();
     }
     public void Dispose() => NetworkChange.NetworkAddressChanged -= Moved;
@@ -45,10 +45,10 @@ sealed class Desktops : IDisposable
     public int Count { get; private set; } = 1; public int Current { get; private set; }
     public Desktops(Action changed)
     {
-        _changed = changed; try { _key = Registry.CurrentUser.OpenSubKey(Place); } catch (Exception e) when (e is System.Security.SecurityException or IOException) { }
+        _changed = changed; try { _key = Registry.CurrentUser.OpenSubKey(Place); } catch (Exception e) when (e is System.Security.SecurityException or IOException) { Log.Quiet(e); }
         if (_key == null) return; Listen(); Read(); _wait = ThreadPool.RegisterWaitForSingleObject(_signal, (_, _) => { Listen(); if (Read()) _changed(); }, null, Timeout.Infinite, false);
     }
-    void Listen() { try { RegNotifyChangeKeyValue(_key!.Handle, false, 0x4 | 0x10000000, _signal.SafeWaitHandle, true); } catch (ObjectDisposedException) { } }
+    void Listen() { try { RegNotifyChangeKeyValue(_key!.Handle, false, 0x4 | 0x10000000, _signal.SafeWaitHandle, true); } catch (ObjectDisposedException oops) { Log.Quiet(oops); } }
     bool Read()
     {
         try
@@ -57,7 +57,7 @@ sealed class Desktops : IDisposable
             int count = Math.Max(1, all.Length / 16), current = 0; for (int i = 0; i < all.Length / 16; i++) if (all.AsSpan(i * 16, 16).SequenceEqual(one)) current = i;
             if (count == Count && current == Current) return false; (Count, Current) = (count, current); return true;
         }
-        catch (Exception e) when (e is ObjectDisposedException or IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception e) when (e is ObjectDisposedException or IOException or UnauthorizedAccessException) { Log.Quiet(e); return false; }
     }
     /// <summary>With the keys of Windows itself: Ctrl + Win + arrow, once per desktop on the way.</summary>
     public void Go(int to) { int way = Math.Clamp(to, 0, Count - 1) - Current; for (int i = 0; i < Math.Abs(way); i++) Keys.Press(0x11, 0x5B, way > 0 ? (ushort)0x27 : (ushort)0x25); }

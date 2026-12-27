@@ -17,12 +17,12 @@ sealed class Changer(Hub hub, Store store, string folder)
     {
         if (_closed || _busy || _next is not { } n) return; _next = null; _busy = true; _job = Task.Run(() =>
         {
-            Answer? a = null; try { File.Delete(Path.Combine(folder, "answer.json")); store.Write("order.json", n.Order); using var p = Start(folder); if (p.WaitForExit(45000)) a = store.Read<Answer>("answer.json"); else { p.Kill(); Log.Write("Changing Windows took too long and was stopped"); } if (a == null) Log.Write("Changing Windows failed, code " + (p.HasExited ? p.ExitCode : -1)); } catch (Exception e) { Log.Write("Changing Windows failed: " + e); }
+            Answer? a = null; try { File.Delete(Path.Combine(folder, "answer.json")); store.Write("order.json", n.Order); using var p = Start(folder); if (p.WaitForExit(45000)) a = store.Read<Answer>("answer.json"); else { p.Kill(); Log.Write("Changing Windows took too long and was stopped"); } if (a == null) Log.Write("Changing Windows failed, code " + (p.HasExited ? p.ExitCode : -1)); } catch (Exception e) { Log.Error("Changing Windows failed", e); }
             hub.Post(_ => { _busy = false; n.Done(a); Go(); }, null);
         });
     }
     /// <summary>The app ends: nothing new begins, and what runs may finish.</summary>
-    public void Close() { _closed = true; try { _job.Wait(46000); } catch (AggregateException) { } }
+    public void Close() { _closed = true; try { _job.Wait(46000); } catch (AggregateException oops) { Log.Quiet(oops); } }
     public static Process Start(string folder) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--change \"{folder}\"") { CreateNoWindow = true })!;
 }
 
@@ -100,7 +100,7 @@ sealed class MovingWallpaper(Store store)
         get
         {
             if (Fake is { } f) return File.Exists(Path.Combine(f, "id.txt")) ? long.Parse(File.ReadAllText(Path.Combine(f, "id.txt"))) : 0; using var me = Process.GetCurrentProcess(); long id = 0;
-            foreach (string n in new[] { "wallpaper64", "wallpaper32" }) foreach (var p in Process.GetProcessesByName(n)) using (p) if (id == 0) try { if (p.SessionId == me.SessionId) { id = p.Id; id ^= p.StartTime.Ticks; } } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            foreach (string n in new[] { "wallpaper64", "wallpaper32" }) foreach (var p in Process.GetProcessesByName(n)) using (p) if (id == 0) try { if (p.SessionId == me.SessionId) { id = p.Id; id ^= p.StartTime.Ticks; } } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Quiet(e); }
             return id;
         }
     }
@@ -136,7 +136,7 @@ sealed class MovingWallpaper(Store store)
 #if DEBUG
         if (Environment.GetEnvironmentVariable("JARVIS_PRETEND") != null) { Log.Write("Would run " + Path.GetFileName(program) + " " + arguments); return true; }
 #endif
-        try { Process.Start(new ProcessStartInfo(program, arguments) { CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(program)! })?.Dispose(); Log.Write("Wallpaper Engine: " + arguments); return true; } catch (System.ComponentModel.Win32Exception e) { Log.Write("Wallpaper Engine did not start: " + e.Message); return false; }
+        try { Process.Start(new ProcessStartInfo(program, arguments) { CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(program)! })?.Dispose(); Log.Write("Wallpaper Engine: " + arguments); return true; } catch (System.ComponentModel.Win32Exception e) { Log.Error("Wallpaper Engine did not start", e); return false; }
     }
 
     /// <summary>Opens its window, where the user chooses. Not installed: its page on Steam, in the browser. Returns which of the two.</summary>

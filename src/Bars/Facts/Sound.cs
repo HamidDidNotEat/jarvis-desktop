@@ -44,7 +44,7 @@ public sealed unsafe class Sound : IDisposable
             if (turn) { m = m == 0 ? 1 : 0; Ok(((delegate* unmanaged<void*, int, Guid*, int>)t[14])(_volume, m, null)); }
             (Available, Volume, Muted) = (true, (int)MathF.Round(v * 100), m != 0);
         }
-        catch (Exception) { Leave(); (Available, Volume, Muted) = (false, 0, false); }   // no output device, or the sound service has stopped. The next change of a device tries again
+        catch (Exception oops) { Log.Quiet(oops); Leave(); (Available, Volume, Muted) = (false, 0, false); }   // no output device, or the sound service has stopped. The next change of a device tries again
         if (before != (Available, Volume, Muted)) _changed();
     }
 

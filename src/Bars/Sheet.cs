@@ -143,7 +143,7 @@ abstract class Sheet : IDisposable
                 case 0x20A: var p = new POINT { X = x, Y = y }; ScreenToClient(h, ref p); s.Wheel((short)(w >> 16) / 120, p.X, p.Y); return 0;
             }
         }
-        catch (Exception e) { Bars.Report("Error: " + e); }
+        catch (Exception e) { Log.Error("Error", e); }
         return DefWindowProc(h, m, w, l);
     }
     [DllImport("user32.dll")] static extern bool ScreenToClient(nint h, ref POINT p);

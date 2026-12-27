@@ -155,7 +155,7 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
     }
 
     /// <summary>Something went wrong: write it down and take the canvas away, so that nobody sits in front of a stuck screen.</summary>
-    void Fail(Exception e) { Options.Log?.Invoke("Closed after an error: " + e); try { CloseNow(); } catch (Exception x) { Options.Log?.Invoke("Closing failed too: " + x.Message); } }
+    void Fail(Exception e) { Options.Log?.Invoke("Closed after an error: " + e); try { CloseNow(); } catch (Exception x) { Log.Quiet(x); Options.Log?.Invoke("Closing failed too: " + x.Message); } }
 
     /// <summary>Windows that were closed, opened or renamed while the canvas is open.</summary>
     void Refresh()

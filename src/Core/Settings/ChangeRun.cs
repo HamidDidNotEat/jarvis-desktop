@@ -57,7 +57,7 @@ public static class ChangeRun
     {
         using var desktop = Seen(); if (desktop == null) return 1; string file = Path.Combine(store.PicturesFolder, "engine.jpg"); var c = Palette.Of(desktop); var old = store.Pictures.FirstOrDefault(p => p.Id == Looks.Engine);
         bool near = old != null && new[] { 0, 8, 16 }.All(s => Math.Abs((int)(old.Accent >> s & 255) - (int)(c.Accent >> s & 255)) <= 16);
-        if (near && File.Exists(file)) try { using var was = Photo.Load(file); if (was.Distance(desktop) < 6) return 3; } catch (InvalidDataException) { }
+        if (near && File.Exists(file)) try { using var was = Photo.Load(file); if (was.Distance(desktop) < 6) return 3; } catch (InvalidDataException oops) { Log.Quiet(oops); }
         using (var small = desktop.Cover(1600, 900)) small.SaveJpeg(file, 86);
         store.ChangePictures(all => { all.RemoveAll(p => p.Id == Looks.Engine); all.Add(near ? old! with { File = file } : new(Looks.Engine, "Animated", c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); }); return 0;
     }

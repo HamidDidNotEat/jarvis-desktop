@@ -30,8 +30,8 @@ static class Program
         string data = Folder("data") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis Desktop");
         switch (args.FirstOrDefault())
         {
-            case "--icons" when args.Length == 3: return JarvisDesktop.Bars.Bars.Helper(args[1], int.Parse(args[2]));
-            case "--apps" when args.Length == 3: return JarvisDesktop.Bars.Bars.ListPrograms(args[1], int.Parse(args[2]));
+            case "--icons" when args.Length == 3: return Short(Path.GetDirectoryName(args[1])!, () => JarvisDesktop.Bars.Bars.Helper(args[1], int.Parse(args[2])));
+            case "--apps" when args.Length == 3: return Short(Path.GetDirectoryName(args[1])!, () => JarvisDesktop.Bars.Bars.ListPrograms(args[1], int.Parse(args[2])));
             case "--change" when args.Length == 2: return Short(args[1], () => ChangeRun.Run(args[1]));
             case "--own" when args.Length == 2: return Short(args[1], () => ChangeRun.Snapshot(new Store(args[1]), new SettingsEngine(args[1])));
             case "--engine" when args.Length == 2: return Short(args[1], () => ChangeRun.EngineShot(new Store(args[1])));
@@ -39,7 +39,7 @@ static class Program
             case "--picture" when args.Length == 3: return Short(args[1], () => ChangeRun.Add(new Store(args[1]), args[2]));
             case "--check": return VmCheck.Run();
 #if DEBUG
-            case "--paint-test" when args.Length == 3: Log.Start(args[1]); return PaintTest.Run(args[2]);
+            case "--paint-test" when args.Length == 3: Log.Start(args[1], "paint-test"); return PaintTest.Run(args[2]);
 #endif
             case "--restore": return Short(data, () => Restore(data));
         }
@@ -50,7 +50,7 @@ static class Program
         if (args.Contains("--again")) for (int i = 0; i < 80 && Hub.IsThere(Hub.Background); i++) Thread.Sleep(100);                                                                  // the one that has just crashed is still going
         using var only = new Mutex(true, @"Local\JarvisDesktop." + role, out bool first);
         if (!first) { if (role == "window") Hub.Tell(Hub.Window, "show"); return 0; }
-        Log.Start(data); AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Write($"The {role} part was stopped by an error: {e.ExceptionObject}"); if (role == "background") Again(same); };
+        Log.Start(data, role); AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Error("Stopped by an error", e.ExceptionObject as Exception); if (role == "background") Again(same); };
 
         using var hub = new Hub(role == "window" ? Hub.Window : Hub.Background); SynchronizationContext.SetSynchronizationContext(hub);
         if (role == "background") { if (port == 0) _ = RegisterApplicationRestart("--background", 4 | 8); using var app = new JarvisApp(hub, data, same, port > 0); Hub.Loop(); return 0; }   // after a crash Windows starts it again, so bar, dock and taskbar are never left half done
@@ -65,9 +65,13 @@ static class Program
 #if DEBUG
         if (Environment.GetEnvironmentVariable("JARVIS_PRETEND") != null) least = 0;
 #endif
-        if (Environment.TickCount64 - Began >= least) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--background --again " + same))?.Dispose(); } catch (Exception e) { Log.Write("It could not start again: " + e.Message); }
+        if (Environment.TickCount64 - Began >= least) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--background --again " + same))?.Dispose(); } catch (Exception e) { Log.Error("It could not start again", e); }
     }
-    static int Short(string folder, Func<int> job) { Log.Start(folder); try { return job(); } catch (Exception e) { Log.Write("The short run was stopped by an error: " + e); return 9; } }
+    static int Short(string folder, Func<int> job)
+    {
+        string name = Environment.GetCommandLineArgs().ElementAtOrDefault(1)?.TrimStart('-') ?? "short"; Log.Start(folder, name); long start = System.Diagnostics.Stopwatch.GetTimestamp(); int code;
+        try { code = job(); } catch (Exception e) { Log.Error("Stopped by an error", e); code = 9; } Log.Write($"{name} ended with {code} after {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms"); return code;
+    }
 
     /// <summary>Everything back. A running app does it itself. Otherwise it is done here, and the look is taken off, so that it does not come back at the next start.</summary>
     static int Restore(string data)

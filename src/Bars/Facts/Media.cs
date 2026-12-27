@@ -52,7 +52,7 @@ public sealed unsafe class Media : IDisposable
                 if (_newSong) { _newSong = false; Song(); }
             }
         }
-        catch (Exception) { Leave(); (Playing, Title, Artist, Cover) = (false, "", "", null); }      // the player has ended, or Windows has no answer: nothing is playing
+        catch (Exception oops) { Log.Quiet(oops); Leave(); (Playing, Title, Artist, Cover) = (false, "", "", null); }      // the player has ended, or Windows has no answer: nothing is playing
         if (before != (Playing, Title, Artist, Cover)) _changed();
     }
 

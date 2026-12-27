@@ -34,7 +34,7 @@ public sealed unsafe class Picture : IDisposable
             var part = stackalloc int[4] { (int)(nw - size) / 2, (int)(nh - size) / 2, size, size }; var pixels = new byte[size * size * 4]; fixed (byte* p = pixels) Ok(((delegate* unmanaged<void*, int*, uint, uint, byte*, int>)Table(c)[7])(c, part, (uint)size * 4, (uint)pixels.Length, p));
             return new(pixels, size, size);
         }
-        catch (Exception) { return null; }
+        catch (Exception oops) { Log.Quiet(oops); return null; }
         finally { Release(ref plain); Release(ref small); Release(ref frame); Release(ref reader); Release(ref stream); Release(ref all); }
     }
     public void Dispose() => Release(ref Bitmap);

@@ -156,7 +156,7 @@ sealed unsafe class NvidiaCard : IDisposable
     public static NvidiaCard? TryOpen()
     {
         if (!NativeLibrary.TryLoad(Path.Combine(Environment.SystemDirectory, "nvml.dll"), out var lib)) return null;
-        try { return new(lib); } catch (Exception e) when (e is InvalidOperationException or EntryPointNotFoundException) { NativeLibrary.Free(lib); return null; }
+        try { return new(lib); } catch (Exception e) when (e is InvalidOperationException or EntryPointNotFoundException) { Log.Quiet(e); NativeLibrary.Free(lib); return null; }
     }
     public (double, double, double, double) Read()
     {

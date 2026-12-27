@@ -38,7 +38,7 @@ public sealed class DeskState
         _file = Path.Combine(folder, "desk.json"); _change = change;
         if (!File.Exists(_file)) return;
         try { var s = JsonSerializer.Deserialize<Saved>(File.ReadAllBytes(_file), Json)!; (Active, Before, History) = (s.Active, s.Before, s.History); }
-        catch (JsonException) { File.Move(_file, _file + ".broken", true); return; }
+        catch (JsonException oops) { Log.Quiet(oops); File.Move(_file, _file + ".broken", true); return; }
         if (Before != null) Revert();
     }
 
