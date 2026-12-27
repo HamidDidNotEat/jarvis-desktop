@@ -10,6 +10,8 @@ public sealed record Chosen(string Id, string? Variant, Dictionary<string, JsonE
 {
     public static Chosen MyWindows => new("mywindows", null, []);
     public bool IsMyWindows => Id == "mywindows" && Tunes.Count == 0;
+    /// <summary>For the log: the look, its variant, and what the user has changed about it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Said => Id + (Variant != null ? "/" + Variant : "") + (Tunes.Count > 0 ? " with " + string.Join(", ", Tunes.Select(t => t.Key + "=" + t.Value)) : "");
 }
 
 public sealed record HistoryItem(string Time, string Title, Chosen State);

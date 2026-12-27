@@ -188,6 +188,7 @@
       ${keyRow('canvas', 'canvas', 'Show all windows', 'Every open window as a live picture.')}
       ${keyRow('fly', 'motion', 'Fly to the next window', 'These keys together with an arrow.')}
       ${row('point', 'clock', 'Windows restore point', 'One more safety net, from Windows itself. It asks for an administrator.', `<button class="g-btn" data-do="point" data-f="point" ${App.restorePoint && waiting !== 'point' ? '' : 'disabled'}>${waiting === 'point' ? 'One moment' : 'Make one'}</button>`)}
+      ${row('report', 'file', 'Something went wrong?', 'A report of what the app did and why it failed, to paste in the chat. No window titles, nothing you type.', `<div class="g-keys-end">${key(a.reportKey)}<button class="g-btn" data-do="report" data-f="report" ${App.report && waiting !== 'report' ? '' : 'disabled'}>${waiting === 'report' ? 'One moment' : 'Copy report'}</button></div>`)}
       ${row('bye', 'leave', 'Say goodbye', 'Your own Windows returns. Then you can delete the folder of the app.', `<div class="g-keys-end"><button class="g-btn" data-do="folder" data-f="folder" ${App.openFolder ? '' : 'disabled'}>Open folder</button><button class="g-btn" data-do="bye" data-f="bye">Put everything back</button></div>`)}
       <p class="g-foot">Jarvis Desktop ${esc(a.version ?? '')}. Everything stays on this PC. The app itself never goes online.</p></div>`;
   };
@@ -264,7 +265,7 @@
     ...Object.entries(DATA.walls).map(([value, w]) => ({ icon: 'image', name: w.name, line: 'Wallpaper', page: 'wallpaper', key: 'wall', value })),
     ...PARTS().map(([id, p]) => ({ icon: PART_ICON[id], name: p.name, line: `${p.does}. What it costs.`, page: 'performance', row: id })),
     { icon: 'power', name: 'Start with Windows', line: 'Autostart', page: 'app', row: 'autostart' }, { icon: 'monitor', name: 'Practice mode', line: 'Change Windows for real, or only practice.', page: 'app', row: 'real' }, { icon: 'bar', name: 'Its own place for the bar', line: 'Maximized windows end below it.', page: 'app', row: 'space' },
-    { icon: 'search', name: 'Hotkey of the launcher', line: 'Search and start programs', page: 'app', row: 'key-launcher' }, { icon: 'canvas', name: 'Hotkey for all windows', line: 'The view of all windows', page: 'app', row: 'key-canvas' }, { icon: 'clock', name: 'Restore point', line: 'A safety net from Windows itself.', page: 'app', row: 'point' }, { icon: 'leave', name: 'Remove this app', line: 'Say goodbye', page: 'app', row: 'bye' },
+    { icon: 'search', name: 'Hotkey of the launcher', line: 'Search and start programs', page: 'app', row: 'key-launcher' }, { icon: 'canvas', name: 'Hotkey for all windows', line: 'The view of all windows', page: 'app', row: 'key-canvas' }, { icon: 'clock', name: 'Restore point', line: 'A safety net from Windows itself.', page: 'app', row: 'point' }, { icon: 'file', name: 'Copy a report', line: 'When something went wrong: error, problem, log.', page: 'app', row: 'report' }, { icon: 'leave', name: 'Remove this app', line: 'Say goodbye', page: 'app', row: 'bye' },
     { icon: 'undo', name: 'Put everything back', line: 'Your desktop as it was before this app.', page: 'back', row: 'all' },
     { icon: 'clock', name: 'Undo the last change', line: 'One step back.', page: 'back', row: 'undo' }
   ];
@@ -308,7 +309,7 @@
     keep: () => ask('keep', () => App.keep()), revert() { asked = true; ask('revert', () => App.revert()); }, reset: () => App.resetTunes(), measure: () => App.measure(), canvas: () => App.canvas?.(),
     save: () => question('Save as my look', 'It appears in the list of looks. You can change or delete it later.', '<input type="text" maxlength="30" placeholder="A name, for example Evening" spellcheck="false" autocomplete="off" aria-label="Name">', [['Cancel'], ['Save', name => App.saveLook(name), true]], true),
     drop() { const l = App.look(); question(`Delete “${l.name}”?`, App.state.active.id === l.id ? 'Your desktop stays as it is. Only the entry in the list goes away.' : 'Only this entry in the list goes away.', '', [['Cancel'], ['Delete', () => { App.deleteLook(l.id); say(`“${l.name}” is deleted.`); }, true]]); },
-    details() { details = !details; draw(); }, point() { waiting = 'point'; draw(); App.restorePoint(); }, folder: () => App.openFolder?.(),
+    details() { details = !details; draw(); }, point() { waiting = 'point'; draw(); App.restorePoint(); }, report() { waiting = 'report'; draw(); App.report(); }, folder: () => App.openFolder?.(),
     bye: () => question('Put everything back?', 'Your own Windows returns now, and the app no longer starts with it. Your saved looks and pictures stay until you delete them.', '', [['Cancel'], ['Put everything back', () => { note = 'Everything is back. You can close the app and delete its folder.'; ask('undo', () => (App.goodbye ?? App.putAllBack)()); }, true]]),
     undo() { note = 'Undone.'; ask('undo', () => App.undoLast()); }, all() { note = 'Everything is back. This is your own Windows.'; ask('undo', () => App.putAllBack()); }, clear() { field.value = ''; find(''); field.focus(); }
   };
@@ -378,6 +379,7 @@
     if (why === 'undo') { say(note || 'Done.'); note = ''; }
     if (why === 'changed' && App.state.refused.length) say('Windows did not accept: ' + App.state.refused.join(', ') + '.');
     if (why === 'saved') { say('Saved. It is in the list of looks now.'); go('looks'); } if (why === 'added') say('Your picture is here, with its own colors.'); if (why === 'badKey') say('These keys cannot be used. Take Ctrl, Alt or Win, and one more key.'); if (why === 'refused') say('That did not work. Nothing was changed.');
+    if (why === 'reported') say('The report is copied. Paste it in the chat with Ctrl+V.'); if (why === 'reportFailed') say('The report could not be copied. It is in the folder "reports" of the app.');
     if (why === 'restored') say('The restore point is there.'); if (why === 'restoreNo') say('No restore point was made.'); if (why === 'restoreOff') say('Windows made none. Its system protection is probably off on this PC.');
   });
   addEventListener('resize', lineUp);

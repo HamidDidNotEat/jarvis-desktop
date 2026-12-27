@@ -28,11 +28,11 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         if (IsOpen) { if (IsIconic(_hwnd)) ShowWindow(_hwnd, 9); SetForegroundWindow(_hwnd); return; }
         try { CreateFrame(ground); MakeView(ground); } catch (Exception e) { Log.Error("The window could not be opened", e); Close(); }
     }
-    int _again;
+    int _again; long _began;
     /// <summary>Puts the page into the frame. Also used when the browser part has ended by itself: twice it is simply started again.</summary>
     async void MakeView(string ground)
     {
-        try
+        _began = Environment.TickCount64; try
         {
             string arguments = "--disable-background-networking --disable-component-update --disable-sync --no-pings";
 #if DEBUG
@@ -40,7 +40,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
 #endif
             var options = new CoreWebView2EnvironmentOptions(arguments);
             var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataFolder, "webview"), options);
-            if (!IsOpen) return;   // closed again while it was starting
+            Log.Write($"WebView2 {environment.BrowserVersionString} started, {Environment.TickCount64 - _began} ms after the window"); if (!IsOpen) return;   // closed again while it was starting
             var view = await environment.CreateCoreWebView2ControllerAsync(_hwnd);
             if (!IsOpen) { view.Close(); return; }
             _view = view; Prepare(view, ground); Fit(); view.CoreWebView2.Navigate(Start);
@@ -76,11 +76,12 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         web.DownloadStarting += (_, e) => e.Cancel = true;
         web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith($"https://{Pictures}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Write("Refused to load " + e.Request.Uri); } };
+        web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith($"https://{Pictures}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Warn("Refused to load " + e.Request.Uri); } };
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith($"https://{Site}/", StringComparison.Ordinal)) OnMessage?.Invoke(e.WebMessageAsJson); };
+        web.NavigationCompleted += (_, e) => { string how = $"Page loaded: {e.IsSuccess}, {e.WebErrorStatus}, {Environment.TickCount64 - _began} ms after the window"; if (e.IsSuccess) Log.Write(how); else Log.Error(how); };
         web.ProcessFailed += async (_, e) =>
         {
-            Log.Write($"WebView2 stopped: {e.ProcessFailedKind}, {e.Reason}, code {e.ExitCode}"); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) { web.Reload(); return; } if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
+            Log.Error($"WebView2 stopped: {e.ProcessFailedKind}, {e.Reason}, code {e.ExitCode}"); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) { web.Reload(); return; } if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
             _view = null; if (_again++ >= 2) { Close(); return; } await Task.Delay(500); if (IsOpen) MakeView(ground);
         };
     }

@@ -4,6 +4,21 @@
   if (!window.chrome?.webview) return;
   // The app answers every request with one message, also when it refuses. So the page never waits for nothing.
   const send = m => chrome.webview.postMessage(m), S = App.state, chosen = () => ({ id: S.selected, variant: S.variant[S.selected] ?? null, tunes: { ...S.tunes } });
+
+  // ---------- the log: what is done here and what goes wrong. Never what is typed ----------
+  let second = 0, notes = 0; const note = (level, text) => { const now = Math.floor(performance.now() / 1000); if (now !== second) { second = now; notes = 0; } if (++notes <= 40) send({ cmd: 'log', level, text: String(text).slice(0, 2000) }); }, file = f => String(f ?? '').split('/').pop();
+  addEventListener('error', e => note('X', e.message ? `${e.message} in ${file(e.filename)}:${e.lineno}:${e.colno}\n    ${(e.error?.stack ?? '').replace(/\n\s*/g, '\n    ')}` : `Not loaded: ${e.target?.tagName} ${e.target?.src || e.target?.href || ''}`), true);
+  addEventListener('unhandledrejection', e => note('X', 'Nobody waited for this error: ' + (e.reason?.stack ?? e.reason)));
+  for (const [k, level] of [['error', 'X'], ['warn', '!']]) { const was = console[k]; console[k] = (...a) => { note(level, a.map(x => x?.stack ?? x).join(' ')); was.apply(console, a); }; }
+  addEventListener('click', e => { const t = e.target.closest?.('button,label,a,input,[data-part]') ?? e.target, d = Object.entries(t.dataset ?? {}).map(([k, v]) => k + (v ? '=' + v : '')).join(' '); note(' ', `${e.detail ? 'click' : 'key press'} on ${t.tagName.toLowerCase()} [${d || t.className}] "${(t.getAttribute('aria-label') || t.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50)}" at ${Math.round(e.clientX)},${Math.round(e.clientY)}`); }, true);
+  addEventListener('keydown', e => { if (!e.repeat && (/^(Escape|Enter|Tab|Arrow|Page|Home|End|F\d)/.test(e.key) || e.ctrlKey && e.key.length === 1 && !e.altKey)) note(' ', `key ${e.ctrlKey ? 'Ctrl+' : ''}${e.key}`); }, true);
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.duration > 150) note('!', `slow picture: ${Math.round(e.duration)} ms${e.scripts?.length ? ', because of ' + e.scripts.map(s => `${s.invoker} ${s.sourceFunctionName || ''} ${Math.round(s.duration)} ms`).join('; ') : ', drawing'}`); }).observe({ type: 'long-animation-frame', buffered: true }); } catch { /* an older WebView2 */ }
+  let sized = 0; const size = () => note(' ', `size ${innerWidth}x${innerHeight}, scale ${devicePixelRatio}, screen ${screen.width}x${screen.height}, calm ${matchMedia('(prefers-reduced-motion: reduce)').matches}`); addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(size, 600); });
+  const said = c => c ? `${c.id}${c.variant ? '/' + c.variant : ''}${Object.keys(c.tunes ?? {}).length ? ' ' + JSON.stringify(c.tunes) : ''}` : 'none';
+  App.on(why => { if (why !== 'tick') note(' ', `${why}: chosen ${said(chosen())}, in use ${said(S.active)}${S.keepLeft ? `, keep question ${S.keepLeft} s` : ''}${S.changing ? ', changing' : ''}, page ${document.querySelector('.g-nav [aria-current]')?.dataset.page}`); });
+  addEventListener('load', () => { size(); note(' ', `page ready after ${Math.round(performance.now())} ms`); });
+  App.report = () => send({ cmd: 'report' });
+
   if (window.Host) Host.window = action => send({ cmd: 'window', action });
   App.apply = real => { if (!App.isActive()) send({ cmd: 'apply', look: chosen(), real: real === true }); };
   App.keep = () => { const l = App.active(); send({ cmd: 'keep', title: l.name + (l.variantName ? ', ' + l.variantName : '') }); };

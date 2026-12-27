@@ -20,20 +20,28 @@ public static class ChangeRun
     public static int Run(string folder)
     {
         var store = new Store(folder); var order = store.Read<Order>("order.json"); if (order == null) return 2; var engine = new SettingsEngine(folder); store.Load(engine);
-        var wanted = Catalogue.Wanted(Looks.Of(order.Look), order.Alive, w => FileOf(w, order.Walls)); bool first = engine.Originals.Count == 0; var icons = Path.Combine(folder, "icons.json");
+        var wanted = Catalogue.Wanted(Looks.Of(order.Look), order.Alive, w => FileOf(w, order.Walls)); bool first = engine.Originals.Count == 0; var icons = Path.Combine(folder, "icons.json"); Log.Write($"Order: look {order.Look.Said}{(order.Strip ? ", bar with its own strip" : "")}{(order.Dry ? ", only a list of what would change" : "")}{(order.Alive ? "" : ", the app is ending")}");
         if (order.Dry) { store.Write("answer.json", new Answer(0, [], [.. engine.Plan(wanted).Where(c => Catalogue.Of(c.Wanted.Id)?.Follows == null).Select(c => LineOf(c.Now, c.Wanted))])); return 0; }
-        bool desktop = Live.Os is WindowsItself; if (desktop && order.Strip && !File.Exists(icons)) store.Write("icons.json", new Icons(Screens(), IconPlaces.Read(), null));      // first of all: the strip may come any moment
-        if (first && wanted.Count > 0) Snapshot(store, engine);
+        bool desktop = Live.Os is WindowsItself; if (desktop && order.Strip && !File.Exists(icons)) { var places = IconPlaces.Read(); Log.Write($"Desktop icons: {places.Count} places noted, screens {Screens()}"); store.Write("icons.json", new Icons(Screens(), places, null)); }      // first of all: the strip may come any moment
+        if (first && wanted.Count > 0) using (Log.Time("Picture of the own desktop")) Snapshot(store, engine);
         var done = engine.Reach(wanted);
         if (desktop && !order.Strip) { WindowsItself.ForgetDeadStrips(); if (File.Exists(icons)) { Thread.Sleep(600); IconsBack(store); File.Delete(icons); } }
         store.Write("answer.json", new Answer(done.Done.Count, [.. done.Refused.Select(id => Catalogue.Of(id)?.Label ?? id).Distinct()], Changed(engine))); return done.Refused.Count == 0 ? 0 : 1;
+    }
+    /// <summary>For the report: does Windows really look as the look in use wants it? Reads only.</summary>
+    public static List<string> Compare(string folder, string walls, bool alive)
+    {
+        var store = new Store(folder); var engine = new SettingsEngine(folder); store.Load(engine); Chosen look = Chosen.MyWindows; if (File.Exists(Path.Combine(folder, "desk.json"))) { using var d = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "desk.json"))); foreach (string name in new[] { "active", "Active" }) if (d.RootElement.TryGetProperty(name, out var a)) look = a.Deserialize<Chosen>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? look; }
+        var wanted = store.Switches.Real ? Catalogue.Wanted(Looks.Of(look), alive, w => FileOf(w, walls)) : []; var differ = engine.Plan(wanted); var l = new List<string> { $"look {look.Said}, {(store.Switches.Real ? "real changes" : "practice mode: Windows should be the user's own")}, the app {(alive ? "runs" : "does not run")}, {wanted.Count} settings wanted, {engine.Originals.Count} originals kept, {differ.Count} are not as they should be" };
+        l.AddRange(differ.Select(c => $"! {c.Wanted.Id} ({c.Wanted.Path}, {c.Wanted.Name}): should be {c.Wanted.Text}, Windows says {c.Now.Text}")); l.AddRange(Changed(engine).Select(c => $"changed by the app: {c.Label}: {c.Was} -> {c.Now}")); return l;
     }
     /// <summary>List = before the strip came. With = when it was there. An icon that lies somewhere else today was moved by the user, and stays.</summary>
     sealed record Icons(string Screens, List<IconPlace> List, List<IconPlace>? With);
     static void IconsBack(Store store)
     {
-        if (store.Read<Icons>("icons.json") is not { } was || was.Screens != Screens()) return; var now = IconPlaces.Read().GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First()); var with = was.With?.GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First());
-        IconPlaces.Put([.. was.List.Where(i => with == null || now.TryGetValue(i.Name, out var n) && with.TryGetValue(i.Name, out var w) && n == w)]);
+        if (store.Read<Icons>("icons.json") is not { } was) return; if (was.Screens != Screens()) { Log.Warn($"Desktop icons stay where they are: the screens were {was.Screens}, now they are {Screens()}"); return; } var now = IconPlaces.Read().GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First()); var with = was.With?.GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First());
+        List<IconPlace> back = [.. was.List.Where(i => with == null || now.TryGetValue(i.Name, out var n) && with.TryGetValue(i.Name, out var w) && n == w)]; IconPlaces.Put(back);
+        var after = IconPlaces.Read().GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First()); int wrong = back.Count(i => !after.TryGetValue(i.Name, out var a) || a != i); Log.Write($"Desktop icons: {back.Count} of {was.List.Count} put back, {was.List.Count - back.Count} were moved by the user"); if (wrong > 0) Log.Warn($"Desktop icons: {wrong} are not where they were");
     }
     /// <summary>A moment after the strip has come: where did Explorer put the icons?</summary>
     public static int Places(Store store) { if (Live.Os is WindowsItself && store.Read<Icons>("icons.json") is { With: null } was) store.Write("icons.json", was with { With = IconPlaces.Read() }); return 0; }

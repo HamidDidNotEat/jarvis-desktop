@@ -42,7 +42,7 @@ public sealed record Switches
 {
     /// <summary>False = practice: nothing in Windows is changed. The user is asked before the first real change.</summary>
     public bool Real { get; init; }
-    public string CanvasKey { get; init; } = "Ctrl+Alt+J"; public string LauncherKey { get; init; } = "Alt+Space"; public string FlyKeys { get; init; } = "Ctrl+Alt+Win";
+    public string CanvasKey { get; init; } = "Ctrl+Alt+J"; public string LauncherKey { get; init; } = "Alt+Space"; public string FlyKeys { get; init; } = "Ctrl+Alt+Win"; public string ReportKey { get; init; } = "Ctrl+Alt+F10";
     /// <summary>Maximized windows end below the bar. Off: they may cover it.</summary>
     public bool OwnSpace { get; init; } = true;
 }

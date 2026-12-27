@@ -107,7 +107,9 @@ public sealed class SettingsEngine(string folder)
 
     static Saved Read(Place p) => p.Path.StartsWith(Live.Root, StringComparison.Ordinal) ? Live.Read(p) : Reg.Read(p);
     /// <summary>Null when Windows does not tell the value. What cannot be read cannot be saved, so it is never changed either.</summary>
-    static Saved? TryRead(Place p) { try { return Read(p); } catch (Exception e) when (Refusal(e)) { return null; } }
+    static Saved? TryRead(Place p) { try { return Read(p); } catch (Exception e) when (Refusal(e)) { if (Unread.Add(p.Id)) Log.Error($"Setting {p.Id} cannot be read ({p.Path}, {p.Name})", e); return null; } }
+    static readonly HashSet<string> Unread = [];
+    static string Cut(string text) => text.Length > 160 ? text[..150] + $"... ({text.Length} characters)" : text;
     static bool Refusal(Exception e) => e is UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or NotSupportedException or FormatException;
     static void Write(Saved v) { if (v.Path.StartsWith(Live.Root, StringComparison.Ordinal)) Live.Write(v); else Reg.Write(v); }
 
@@ -123,7 +125,7 @@ public sealed class SettingsEngine(string folder)
 
     public Outcome Reach(IReadOnlyList<Saved> wanted)
     {
-        var done = new List<Change>(); var refused = wanted.Where(w => TryRead(w.Place) == null).Select(w => w.Id).ToList(); if (refused.Count > 0) wanted = [.. wanted.Where(w => !refused.Contains(w.Id))]; KeepOriginals(wanted); int n = 0;
+        var done = new List<Change>(); var refused = wanted.Where(w => TryRead(w.Place) == null).Select(w => w.Id).ToList(); if (refused.Count > 0) wanted = [.. wanted.Where(w => !refused.Contains(w.Id))]; KeepOriginals(wanted); int n = 0; Log.Write($"Settings: {wanted.Count} wanted, {Originals.Count} originals known{(refused.Count > 0 ? ", cannot be read: " + string.Join(", ", refused) : "")}");
         // Windows changes some values itself when another one changes (one accent color, twelve values). So look again until nothing is left to do.
         for (int round = 0; round < 3; round++)
         {
@@ -131,14 +133,15 @@ public sealed class SettingsEngine(string folder)
             foreach (var c in plan)
             {
                 BeforeWrite?.Invoke(n++);
-                try { Write(c.Wanted); if (!done.Any(d => d.Wanted.Id == c.Wanted.Id)) done.Add(c); }
-                catch (Exception e) when (Refusal(e)) { refused.Add(c.Wanted.Id); }   // one refused value must not stop the others, but the app has to say it
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                try { Write(c.Wanted); if (!done.Any(d => d.Wanted.Id == c.Wanted.Id)) done.Add(c); Log.Write($"Setting {c.Wanted.Id}: {Cut(c.Now.Text)} -> {Cut(c.Wanted.Text)}, round {round + 1}, {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.0} ms ({c.Wanted.Path}, {c.Wanted.Name})"); }
+                catch (Exception e) when (Refusal(e)) { refused.Add(c.Wanted.Id); Log.Error($"Setting {c.Wanted.Id}: Windows refused {Cut(c.Now.Text)} -> {Cut(c.Wanted.Text)} ({c.Wanted.Path}, {c.Wanted.Name})", e); }   // one refused value must not stop the others, but the app has to say it
             }
             if (plan.Any(c => c.Wanted.Path.StartsWith(Live.Root, StringComparison.Ordinal))) Live.Os.Settle();
         }
         foreach (var o in Originals) if (!refused.Contains(o.Id) && TryRead(o.Place) == null) refused.Add(o.Id);                    // nobody knows whether it is back: then it is not, and its original stays in the file
-        foreach (var c in Plan(wanted)) if (!refused.Contains(c.Wanted.Id)) refused.Add(c.Wanted.Id);
-        if (done.Count > 0) Live.Os.Announce(done.Any(d => Catalogue.Of(d.Wanted.Id)?.Group == "Colors"), done.Any(d => d.Wanted.Path.EndsWith(@"Explorer\Advanced", StringComparison.Ordinal)));
+        foreach (var c in Plan(wanted)) if (!refused.Contains(c.Wanted.Id)) { refused.Add(c.Wanted.Id); Log.Warn($"Setting {c.Wanted.Id}: was written, but Windows still says {Cut(c.Now.Text)} instead of {Cut(c.Wanted.Text)}"); }
+        Log.Write($"Settings: {done.Count} changed, {refused.Count} refused{(refused.Count > 0 ? ": " + string.Join(", ", refused) : "")}"); if (done.Count > 0) using (Log.Time("Windows was told about the changes")) Live.Os.Announce(done.Any(d => Catalogue.Of(d.Wanted.Id)?.Group == "Colors"), done.Any(d => d.Wanted.Path.EndsWith(@"Explorer\Advanced", StringComparison.Ordinal)));
         if (wanted.Count == 0 && refused.Count == 0) Forget();
         return new(done, refused);
     }
@@ -152,11 +155,11 @@ public sealed class SettingsEngine(string folder)
         var have = Originals; var known = have.Select(v => v.Id).ToHashSet(); var ids = wanted.Select(w => w.Id).ToHashSet();
         var places = wanted.Select(w => w.Place).Concat(Catalogue.All.Where(e => e.Follows is { } f && ids.Contains(f)).Select(e => new Place(e.Id, e.Path, e.Name)));
         var fresh = places.Where(p => known.Add(p.Id)).Select(TryRead).OfType<Saved>().Select(v => Live.Keep(v, folder)).ToList();
-        if (fresh.Count == 0) return; have.AddRange(fresh); Files.Write(OriginalsFile, JsonSerializer.SerializeToUtf8Bytes(have, Json));
+        if (fresh.Count == 0) return; foreach (var v in fresh) Log.Write($"Original kept: {v.Id} = {Cut(v.Text)}"); have.AddRange(fresh); Files.Write(OriginalsFile, JsonSerializer.SerializeToUtf8Bytes(have, Json));
     }
 
     /// <summary>Everything is back and checked. The next look starts with the Windows of that day, not with the one from months ago. The old file is kept as a spare.</summary>
-    void Forget() { if (File.Exists(OriginalsFile)) File.Move(OriginalsFile, Path.Combine(folder, "my-windows.last.json"), true); }
+    void Forget() { Log.Write("Everything has its original value again"); if (File.Exists(OriginalsFile)) File.Move(OriginalsFile, Path.Combine(folder, "my-windows.last.json"), true); }
 }
 
 public static class Files

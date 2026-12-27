@@ -44,7 +44,7 @@ static class VmCheck
         if (Fake == null && new SettingsEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis Desktop")).Originals.Count > 0) { Win32.MessageBox(0, "A look is in use. Please put everything back in the app first (page \"Go back\"), then start this test again.", "Jarvis Desktop", 0x30); return 3; }
         using var hub = new Hub(Hub.Window); SynchronizationContext.SetSynchronizationContext(hub); var done = All(hub, data); done.ContinueWith(_ => hub.Post(_ => Win32.PostQuitMessage(0), null), TaskScheduler.Default); Hub.Loop();
         if (done.Exception is { } e) { Bad.Add("stopped"); Say("STOPPED BY AN ERROR: " + e.InnerException); }
-        Say(""); Say(Bad.Count == 0 ? "RESULT: all fine." : $"RESULT: {Bad.Count} wrong: " + string.Join("; ", Bad)); Say(""); Say("The log of the app:"); try { Say(File.ReadAllText(Path.Combine(data, "log.txt"))); } catch (IOException oops) { Log.Quiet(oops); }
+        Say(""); Say(Bad.Count == 0 ? "RESULT: all fine." : $"RESULT: {Bad.Count} wrong: " + string.Join("; ", Bad)); Say(""); try { _text.AppendLine(Report.Text(data)); File.WriteAllText(Path.Combine(_folder, "report.txt"), _text.ToString()); File.Copy(Path.Combine(data, "log.txt"), Path.Combine(_folder, "log.txt"), true); } catch (IOException oops) { Log.Quiet(oops); }
         bool copied = Fake == null && Copy(hub.Hwnd, _text.ToString()); Box((Bad.Count == 0 ? "All fine." : $"{Bad.Count} things are not right yet.") + "\n\nThe folder \"Jarvis report\" is on this desktop, with pictures.\n" + (copied ? "The text of the report is in the clipboard: you can paste it into the chat with Claude right now." : "Please open report.txt in it, copy everything and paste it into the chat with Claude."), "Jarvis Desktop: the test is done", 0x40); return Bad.Count == 0 ? 0 : 1;
     }
 
@@ -90,12 +90,12 @@ static class VmCheck
     static double Memory(Process p) { var c = new Counters { Size = (uint)Marshal.SizeOf<Counters>() }; return K32GetProcessMemoryInfo(p.Handle, ref c, c.Size) ? c.InMemory / 1048576.0 : -1; }
 
     /// <summary>A picture of all screens as the user sees them, at half size.</summary>
-    static unsafe void Shot(string name)
+    static void Shot(string name) { if (Fake != null) Say("        (picture " + name + ")"); else Picture(Path.Combine(_folder, name + ".jpg")); }
+    public static unsafe void Picture(string file)
     {
-        if (Fake != null) { Say("        (picture " + name + ")"); return; }
         int x = GetSystemMetrics(76), y = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79); var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), w); BitConverter.TryWriteBytes(head.AsSpan(8), -h); head[12] = 1; head[14] = 32;
-        nint screen = GetDC(0), dc = CreateCompatibleDC(screen), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map); try { BitBlt(dc, 0, 0, w, h, screen, x, y, 0x40CC0020); using var all = Photo.Of(new ReadOnlySpan<byte>((void*)bits, w * h * 4), w, h); using var half = all.Part(0, 0, w, h, w / 2, h / 2); half.SaveJpeg(Path.Combine(_folder, name + ".jpg"), 84); }
-        catch (Exception e) { Say("        no picture: " + e.Message); } finally { SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ReleaseDC(0, screen); }
+        nint screen = GetDC(0), dc = CreateCompatibleDC(screen), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map); try { BitBlt(dc, 0, 0, w, h, screen, x, y, 0x40CC0020); using var all = Photo.Of(new ReadOnlySpan<byte>((void*)bits, w * h * 4), w, h); using var half = all.Part(0, 0, w, h, w / 2, h / 2); half.SaveJpeg(file, 84); }
+        catch (Exception e) { Log.Error("No picture of the screens", e); } finally { SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ReleaseDC(0, screen); }
     }
     static bool Copy(nint owner, string text) { if (!OpenClipboard(owner)) return false; EmptyClipboard(); nint m = Marshal.StringToHGlobalUni(text); bool good = SetClipboardData(13, m) != 0; if (!good) Marshal.FreeHGlobal(m); CloseClipboard(); return good; }
 }

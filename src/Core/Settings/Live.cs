@@ -167,7 +167,7 @@ public sealed unsafe class WindowsItself : Os
     public static void ForgetDeadStrips() { nint h = CreateWindowExW(0x80, "Static", null, 0x80000000, 0, 0, 0, 0, 0, 0, 0, 0); if (h == 0) return; var d = new AppBar { Size = sizeof(AppBar), Hwnd = h, Message = 0x8011, Edge = 1 }; if (SHAppBarMessage(0, ref d) != 0) { SHAppBarMessage(3, ref d); SHAppBarMessage(1, ref d); } DestroyWindow(h); }
 
     // ---- telling everybody
-    static void Tell(string what) => SendMessageTimeoutW(0xFFFF, 0x1A, 0, what, 2, 400, out _);
+    static void Tell(string what) { if (SendMessageTimeoutW(0xFFFF, 0x1A, 0, what, 2, 400, out _) == 0) Log.Warn($"Not every program has answered to {what} within 0.4 s"); }
     public override void Announce(bool colors, bool taskbar) { if (colors) Tell("ImmersiveColorSet"); if (taskbar) Tell("TraySettings"); }
     public override void Settle() => Thread.Sleep(350);
 }

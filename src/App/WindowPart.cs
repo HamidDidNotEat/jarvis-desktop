@@ -18,7 +18,7 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
 
     public void Run()
     {
-        StartBackground();
+        Log.Write($"Window: Jarvis Desktop {JarvisApp.Version}, process {Environment.ProcessId}, command {Environment.CommandLine}"); StartBackground();
         _window.OnMessage = FromPage; _window.OnClosed = () => { _meter?.Dispose(); Win32.PostQuitMessage(0); };
 #if DEBUG
         _window.TestPort = port;
@@ -34,23 +34,24 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
     {
         if (Win32.FindWindow(Hub.Background, null) != 0) return;
         Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--background " + same))?.Dispose();
-        for (int i = 0; i < 60 && Win32.FindWindow(Hub.Background, null) == 0; i++) Thread.Sleep(50);
+        long start = Environment.TickCount64; for (int i = 0; i < 60 && Win32.FindWindow(Hub.Background, null) == 0; i++) Thread.Sleep(50); if (Win32.FindWindow(Hub.Background, null) == 0) Log.Error("The background part has not started within 3 seconds"); else Log.Write($"Background part started in {Environment.TickCount64 - start} ms");
     }
 
     /// <summary>The state goes to the page. While the question "Keep this look?" is open, the window is only as big as the question, so that the new desktop can be seen.</summary>
     void FromBackground(string text)
     {
         _window.Send(text);
-        using var m = JsonDocument.Parse(text); _window.Small(m.RootElement.GetProperty("state").GetProperty("keepLeft").GetInt32() > 0);
+        using var m = JsonDocument.Parse(text); string? why = m.RootElement.GetProperty("why").GetString(); if (why != "tick") Log.Write($"Answer to the page: {why}, {text.Length} characters"); _window.Small(m.RootElement.GetProperty("state").GetProperty("keepLeft").GetInt32() > 0);
     }
 
     void FromPage(string text)
     {
         try
         {
-            using var m = JsonDocument.Parse(text); var r = m.RootElement;
-            switch (r.GetProperty("cmd").GetString())
+            using var m = JsonDocument.Parse(text); var r = m.RootElement; string? cmd = r.GetProperty("cmd").GetString(); if (cmd is not ("log" or "ready" or "engineLook")) Log.Write("Page asks: " + (text.Length > 300 ? text[..300] + "..." : text));
+            switch (cmd)
             {
+                case "log": string note = "Page: " + r.GetProperty("text").GetString(); switch (r.GetProperty("level").GetString()) { case "X": Log.Error(note); break; case "!": Log.Warn(note); break; default: Log.Write(note); break; } break;
                 case "window": _window.Do(r.GetProperty("action").GetString()); break;
                 case "measure": Begin(); break;
                 case "pick": Pick(); break;
