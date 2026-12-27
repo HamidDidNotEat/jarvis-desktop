@@ -5,7 +5,7 @@ One glass window. A list of names on the left, one page on the right. "Your desk
 ## Files
 - `index.html` loads: `host.js` (demo or app), `shared\` (icons, data, desk, app, shell), `stage.js` + `stage.css` (the map, classes `m-`), `ui.js` + `style.css` (frame and pages, classes `g-`). `desk.css` owns short names like `.bar`, `.title`, `.win`: never use those elsewhere
 - `shared\` belongs to the page and to the background part (see `tools\`). In it: `Desk.update(look, still)`, `App.state.practice` (demo: `?practice=1`), the icon `restore`, and what Windows can really do (corners 0, 4, 8; title bars none, tinted, dark)
-- Test: `node tests\hands.mjs [picture.png]` (browser on port 9333). It uses real mouse and keys, a slow Windows, and checks every label in all looks with all bars and docks in four window sizes. `node tests\contrast.mjs` measures the contrast of all text from real pictures
+- Test: `node tests\hands.mjs --clicks` and `--sizes` (browser on port 9333). It uses real mouse and keys, a slow Windows, and checks every label in all looks with all bars and docks in four window sizes. `node tests\contrast.mjs` measures the contrast of all text from real pictures
 
 ## Rules for the code
 - The window only asks (`App.select`, `App.tune`, `App.apply`...) and draws on `App.on(...)`. It never writes `App.state` and never expects an answer in the same moment. While it waits, the button says "One moment"
@@ -15,7 +15,7 @@ One glass window. A list of names on the left, one page on the right. "Your desk
 
 ## Color
 - From the look: `--ground` (darkest), `--accent` (main button, selection, "on"), `--on` (text on the accent), `--tint` (glass). All others are mixed from these: `--text`, `--soft` (second text), `--line` (thin outlines), `--row` and `--rail` (panels of the glass), `--well` (fields, buttons), `--sheet`, `--raise`, `--edge` (solid, for what floats above the map)
-- `VEIL` in `ui.js` says how dark the glass is over each wallpaper. A new wallpaper needs its value; all text must reach 4.5:1 on its brightest spot
+- Each wallpaper brings its colors and its `veil` (how dark the glass is over it), in `DATA.walls`. For the user's own pictures the app computes both. All text must reach 4.5:1 on the brightest spot
 - The look without glass gets a solid window (`.solid`)
 
 ## Type
@@ -41,6 +41,8 @@ Segoe UI Variable. Display 28 (name of the look), 20 (page title, box title), 40
 - **Bottom bar**: what changes, "Reset changes", "Use this look"; when it is in use, it says so
 - **Keep box**: 640 x 96 at the bottom, the only thing left of the window. "Keep it" has the focus, Esc goes back
 - **Message** in the title line: stays until the next click or key
+- **Question** (`question(title, line, inside, buttons)`): 496 px, in the middle, the rest gets darker. For what cannot be taken back by one click: the first real change, a name, deleting, goodbye. The main button is on the right, Esc and a click beside it close it
+- **New hotkey**: the row waits for the keys, Esc keeps the old ones. The words are the app's (`Ctrl+Alt+J`)
 - **Found by search**: lights up once in the accent color (1.3 s)
 
 ## Words
