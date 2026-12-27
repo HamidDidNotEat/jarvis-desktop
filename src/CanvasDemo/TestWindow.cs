@@ -37,17 +37,29 @@ static class TestWindow
     }
 }
 
-/// <summary>Saves a small picture of the main screen (a quarter of the size) for checking by eye.</summary>
+/// <summary>Saves pictures of the main screen or of one window (half the width and height) for checking by eye.</summary>
 static class Screen
 {
     [DllImport("user32.dll")] static extern nint GetDC(nint h); [DllImport("user32.dll")] static extern int ReleaseDC(nint h, nint d); [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint d); [DllImport("gdi32.dll")] static extern bool DeleteDC(nint d); [DllImport("gdi32.dll")] static extern nint SelectObject(nint d, nint o); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o); [DllImport("gdi32.dll")] static extern int SetStretchBltMode(nint d, int m);
     [DllImport("gdi32.dll")] static extern bool StretchBlt(nint d, int x, int y, int w, int h, nint s, int sx, int sy, int sw, int sh, uint r); [StructLayout(LayoutKind.Sequential)] struct BI { public uint Size; public int W, H; public ushort P, B; public uint C, S; public int X, Y; public uint U, I; }
     [DllImport("gdi32.dll")] static extern nint CreateDIBSection(nint d, ref BI b, uint u, out nint bits, nint s, uint o);
-    public static void Save(string file)
+    delegate bool Each(nint h, nint a, nint b, nint c); delegate bool EachWindow(nint h, nint l); [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(nint dc, nint clip, Each p, nint l); [DllImport("user32.dll")] static extern bool GetMonitorInfo(nint m, int[] info); [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow p, nint l);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out RECT r); [DllImport("user32.dll")] static extern bool PrintWindow(nint h, nint dc, uint how); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(nint h, System.Text.StringBuilder s, int n);
+    public static List<(int X, int Y, int W, int H)> All() { var list = new List<(int, int, int, int)>(); EnumDisplayMonitors(0, 0, (m, _, _, _) => { var i = new int[10]; i[0] = 40; GetMonitorInfo(m, i); list.Add((i[1], i[2], i[3] - i[1], i[4] - i[2])); return true; }, 0); return list; }
+    public static List<nint> OwnWindows(string cls) { var list = new List<nint>(); EnumWindows((h, _) => { GetWindowThreadProcessId(h, out uint pid); var s = new System.Text.StringBuilder(100); GetClassName(h, s, 100); if (pid == Environment.ProcessId && s.ToString() == cls) list.Add(h); return true; }, 0); return list; }
+    public static void SaveWindow(nint h, string file)
     {
-        int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1), w = sw / 2 & ~3, h = sh / 2; var screen = GetDC(0); var dc = CreateCompatibleDC(screen); var b = new BI { Size = 40, W = w, H = h, P = 1, B = 24 }; var map = CreateDIBSection(dc, ref b, 0, out var bits, 0, 0); var old = SelectObject(dc, map);
-        SetStretchBltMode(dc, 4); StretchBlt(dc, 0, 0, w, h, screen, 0, 0, sw, sh, 0x00CC0020); var data = new byte[w * 3 * h]; Marshal.Copy(bits, data, 0, data.Length); SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ReleaseDC(0, screen);
+        GetWindowRect(h, out var r); int w = r.Right - r.Left, ht = r.Bottom - r.Top; var screen = GetDC(0); var dc = CreateCompatibleDC(screen); var b = new BI { Size = 40, W = w, H = ht, P = 1, B = 32 }; var map = CreateDIBSection(dc, ref b, 0, out _, 0, 0); var old = SelectObject(dc, map);
+        PrintWindow(h, dc, 2); Save(file, dc, w, ht); SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ReleaseDC(0, screen);
+    }
+    public static void Save(string file) { var screen = GetDC(0); Save(file, screen, GetSystemMetrics(0), GetSystemMetrics(1)); ReleaseDC(0, screen); }
+    static void Save(string file, nint screen, int sw, int sh)
+    {
+        int w = sw / 2 & ~3, h = sh / 2; var dc = CreateCompatibleDC(screen); var b = new BI { Size = 40, W = w, H = h, P = 1, B = 24 }; var map = CreateDIBSection(dc, ref b, 0, out var bits, 0, 0); var old = SelectObject(dc, map);
+        SetStretchBltMode(dc, 4); StretchBlt(dc, 0, 0, w, h, screen, 0, 0, sw, sh, 0x00CC0020); var data = new byte[w * 3 * h]; Marshal.Copy(bits, data, 0, data.Length); SelectObject(dc, old); DeleteObject(map); DeleteDC(dc);
         using var f = new BinaryWriter(File.Create(file)); f.Write((ushort)0x4D42); f.Write(54 + data.Length); f.Write(0); f.Write(54); f.Write(40); f.Write(w); f.Write(h); f.Write((ushort)1); f.Write((ushort)24); f.Write(0); f.Write(data.Length); f.Write(0L); f.Write(0L); f.Write(data);
     }
 }

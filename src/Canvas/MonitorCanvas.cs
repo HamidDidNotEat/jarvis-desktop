@@ -63,13 +63,16 @@ sealed class MonitorCanvas : IDisposable
         var rest = Rest(Front); Camera.Jump(rest.X, rest.Y, 1);
     }
 
-    /// <summary>The desktop itself (also a moving wallpaper), as a still background that never zooms.</summary>
+    /// <summary>
+    /// The desktop itself (also a moving wallpaper, and the icons) as a background that never zooms. Its picture covers all screens, and each
+    /// screen shows its own part. (Asked for the size of this picture, Windows only names the main screen. That is wrong: all parts can be shown.)
+    /// </summary>
     nint Background()
     {
-        var desktop = GetShellWindow(); if (DwmRegisterThumbnail(Hwnd, desktop, out var t) != 0) return 0;
-        DwmGetWindowRect(desktop, 9, out var all, 16); DwmQueryThumbnailSourceSize(t, out var size); if (size.Cx < all.Width) { DwmUnregisterThumbnail(t); return 0; }
+        var desktop = GetShellWindow(); if (desktop == 0 || !GetWindowRect(desktop, out var all) || DwmRegisterThumbnail(Hwnd, desktop, out var t) != 0) return 0;
         var p = new ThumbnailProperties { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = 1, Destination = new() { Right = Area.Width, Bottom = Area.Height }, Source = new() { Left = Area.Left - all.Left, Top = Area.Top - all.Top, Right = Area.Right - all.Left, Bottom = Area.Bottom - all.Top } };
-        DwmUpdateThumbnailProperties(t, ref p); return t;
+        if (DwmUpdateThumbnailProperties(t, ref p) == 0) return t;
+        DwmUnregisterThumbnail(t); return 0;
     }
 
     /// <summary>Adds a window. Where the canvas has no other window, it stands exactly where it stands on the real desktop.</summary>

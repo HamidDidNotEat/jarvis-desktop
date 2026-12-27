@@ -113,14 +113,14 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
     void Run()
     {
         _redraw = true; if (_running || !IsOpen) return;
-        _running = true; int frames = 0; double last = -1, worst = 0, begin = _clock.Elapsed.TotalSeconds; foreach (var s in _screens) s.HideLabel();
+        _running = true; int frames = 0, quick = 0; double last = -1, worst = 0, begin = _clock.Elapsed.TotalSeconds; foreach (var s in _screens) s.HideLabel();
         try
         {
             while (_redraw || _screens.Any(s => s.Camera.Moving))
             {
                 double now = _clock.Elapsed.TotalSeconds, gap = last < 0 ? 1 / 120.0 : now - last; if (last >= 0) worst = Math.Max(worst, gap); last = now; _redraw = false;
                 foreach (var s in _screens) { bool moved = s.Camera.Moving; s.Camera.Step(Math.Min(gap, .05)); s.Draw(); if (moved && !s.Camera.Moving && !_leaving && _down == null) s.ReturnIfLost(Math.Max(.2, Flight)); }
-                DwmFlush(); frames++; if (_clock.Elapsed.TotalSeconds - now < .001) Thread.Sleep(3);                 // Windows does not draw at the moment (screen off): do not spin
+                DwmFlush(); frames++; quick = _clock.Elapsed.TotalSeconds - now < .001 ? quick + 1 : 0; if (quick > 12) Thread.Sleep(1);   // many at once: Windows does not draw now (screen off), so do not spin. A single quick answer is normal, and a pause there would be seen (Sleep takes up to 15 ms)
                 while (PeekMessage(out var m, 0, 0, 0, 1)) { if (m.Message == 0x12) { PostQuitMessage((int)m.W); CloseNow(); return; } TranslateMessage(ref m); DispatchMessage(ref m); if (!IsOpen) return; }
             }
         }

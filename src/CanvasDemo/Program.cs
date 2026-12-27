@@ -6,6 +6,8 @@ using JarvisDesktop.Canvas;
 // canvas-demo --self-test                          tests places and camera, without any window
 // canvas-demo --auto [--windows 8] [--shots dir]   shows the canvas for a few seconds, only with its own test windows
 // canvas-demo --hidden                             the same without anything on the screen, 25 times, and looks for leftovers
+// canvas-demo --real                               the same with your real windows, only numbers: nothing is seen, nothing is saved
+// canvas-demo --picture dir                        a picture of the canvas on every screen, without anything on the screen
 // canvas-demo                                      Ctrl+Alt+J shows your real windows, Ctrl+Alt+Win+arrows fly. Ctrl+C ends it
 static class Program
 {
@@ -16,6 +18,8 @@ static class Program
         if (a.Contains("--self-test")) return SelfTest.Run();
         if (a.Contains("--window")) return TestWindow.Run(a);
         if (a.Contains("--hidden")) return Auto.Hidden();
+        if (a.Contains("--real")) return Auto.Real();
+        if (Opt("picture") is { } folder) return Auto.Picture(folder);
         if (a.Contains("--auto")) return Auto.Run(int.Parse(Opt("windows") ?? "8"), Opt("shots"));
         var view = new CanvasView(new CanvasOptions { Log = Console.WriteLine }); RegisterHotKey(0, 1, 0x4003, 'J'); int[] arrows = [0x25, 0x27, 0x26, 0x28]; for (int i = 0; i < 4; i++) RegisterHotKey(0, 2 + i, 0x400B, (uint)arrows[i]);
         Console.WriteLine("Ctrl+Alt+J: all windows. Ctrl+Alt+Win+arrows: fly. Ctrl+C: end.");
@@ -96,6 +100,30 @@ static class Auto
         }
         finally { view.Dispose(); foreach (var p in apps) { try { p.Kill(); } catch (InvalidOperationException) { } } }
         Console.WriteLine(errors == 0 ? "all fine" : errors + " wrong"); return errors == 0 ? 0 : 1;
+    }
+
+    /// <summary>The real windows on the real screens, without showing the canvas and without bringing any window to the front.</summary>
+    public static int Real()
+    {
+        int errors = 0; using var view = new CanvasView(new CanvasOptions { Log = t => { errors++; Console.WriteLine("  " + t); }, Hidden = true });
+        for (int n = 0; n < 6; n++)
+        {
+            var t = Stopwatch.StartNew(); view.Toggle(); long there = t.ElapsedMilliseconds; var s = view.Stats; t.Restart(); if (n % 2 == 0) view.Toggle(); else view.Fly((Direction)(n % 4)); if (view.IsOpen) { errors++; view.Close(false); }
+            Console.WriteLine($"{s.Windows} windows: open and zoomed out in {there} ms, {s.PicturesPerSecond} pictures per second, longest gap {s.WorstGapMs} ms; back in {t.ElapsedMilliseconds} ms, {view.Stats.PicturesPerSecond} per second, longest gap {view.Stats.WorstGapMs} ms");
+        }
+        return errors;
+    }
+
+    /// <summary>Windows prints even a hidden window completely, with all live pictures in it. So the canvas can be checked by eye while nobody sees it.</summary>
+    public static int Picture(string folder)
+    {
+        Directory.CreateDirectory(folder); var screens = Screen.All(); var apps = new List<Process>(); int n = 0;
+        foreach (var (x, y, w, h) in screens) foreach (var (a, b, c, d) in new[] { (300, 160, 1300, 860), (900, 300, 1100, 700), (120, 90, 1700, 1100), (700, 420, 820, 560) }) apps.Add(Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--window {++n} {x + a} {y + b} {c} {d} --cloaked") { RedirectStandardOutput = true, RedirectStandardInput = true })!);
+        foreach (var p in apps) p.StandardOutput.ReadLine();
+        var ids = apps.Select(p => (uint)p.Id).ToHashSet(); using var view = new CanvasView(new CanvasOptions { Log = Console.WriteLine, Only = ids.Contains, Hidden = true });
+        try { view.Toggle(); Thread.Sleep(200); int i = 0; foreach (var h in Screen.OwnWindows("JarvisDesktop.Canvas")) Screen.SaveWindow(h, Path.Combine(folder, $"canvas-{++i}.bmp")); Console.WriteLine($"{i} pictures of {screens.Count} screens"); }
+        finally { view.Close(false); foreach (var p in apps) { try { p.Kill(); } catch (InvalidOperationException) { } } }
+        return 0;
     }
 
     public static int Run(int count, string? shots)
