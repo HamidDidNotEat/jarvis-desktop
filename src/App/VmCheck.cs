@@ -1,0 +1,90 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using JarvisDesktop.Canvas;
+using JarvisDesktop.Settings;
+using Microsoft.Win32;
+
+namespace JarvisDesktop.App;
+
+/// <summary>
+/// "Test everything", only for a virtual machine: uses every look for real, looks at what Windows did, takes pictures, puts everything back
+/// and compares each value with the beginning. The result is a folder on the desktop, and its text is also in the clipboard.
+/// It drives the real app from outside, with the same messages as the window.
+/// </summary>
+static class VmCheck
+{
+    [DllImport("user32.dll")] static extern nint GetDC(nint h); [DllImport("user32.dll")] static extern int ReleaseDC(nint h, nint dc); [DllImport("user32.dll")] static extern int GetSystemMetrics(int i); [DllImport("user32.dll")] static extern bool OpenClipboard(nint h); [DllImport("user32.dll")] static extern bool EmptyClipboard(); [DllImport("user32.dll")] static extern nint SetClipboardData(uint f, nint m); [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint dc); [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc); [DllImport("gdi32.dll")] static extern nint SelectObject(nint dc, nint o); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o); [DllImport("gdi32.dll")] static extern bool BitBlt(nint d, int x, int y, int w, int h, nint s, int sx, int sy, uint r); [DllImport("gdi32.dll")] static extern nint CreateDIBSection(nint dc, byte[] head, uint use, out nint bits, nint section, uint offset);
+    static readonly string[] Keys = [@"Software\Microsoft\Windows\DWM", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", @"Software\Microsoft\Windows\CurrentVersion\Themes\History\Colors", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers", @"Software\Microsoft\Windows\CurrentVersion\DesktopSpotlight\Settings", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", @"Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3", @"Software\Microsoft\Windows\CurrentVersion\Run", @"Control Panel\Desktop", @"Control Panel\Desktop\WindowMetrics", @"Control Panel\Colors"];
+
+    public static bool IsVm { get { using var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS"); return k?.GetValue("SystemProductName") as string == "Virtual Machine"; } }
+
+    static StringBuilder _text = new(); static string _folder = ""; static readonly List<string> Bad = [];
+    static void Say(string line) { _text.AppendLine(line); File.WriteAllText(Path.Combine(_folder, "report.txt"), _text.ToString()); Log.Write("Check: " + line); }
+    static void Check(string what, bool good, string? more = null) { Say($"  {(good ? "ok   " : "WRONG")} {what}{(more == null ? "" : ": " + more)}"); if (!good) Bad.Add(what); }
+
+    public static int Run()
+    {
+        if (!IsVm) { Win32.MessageBox(0, "This test really changes Windows, so it only runs in the virtual machine.\n\nNothing was changed.", "Jarvis Desktop", 0x30); return 2; }
+        if (Win32.MessageBox(0, "This tries every look for real, takes pictures and then puts everything back. It takes about two minutes.\n\nPlease do not touch the mouse during that time. Start?", "Jarvis Desktop: test in the virtual machine", 0x24) != 6) return 0;
+        _folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Jarvis report"); Directory.CreateDirectory(_folder); foreach (string f in Directory.GetFiles(_folder)) File.Delete(f);
+        string data = Path.Combine(Path.GetTempPath(), "Jarvis check"); if (Directory.Exists(data)) Directory.Delete(data, true); Directory.CreateDirectory(data); Log.Start(data);
+        if (Hub.Tell(Hub.Background, "quit")) Thread.Sleep(2500);
+        if (new SettingsEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis Desktop")).Originals.Count > 0) { Win32.MessageBox(0, "A look is in use. Please put everything back in the app first (page \"Go back\"), then start this test again.", "Jarvis Desktop", 0x30); return 3; }
+        using var hub = new Hub(Hub.Window); SynchronizationContext.SetSynchronizationContext(hub); var done = All(hub, data); done.ContinueWith(_ => hub.Post(_ => Win32.PostQuitMessage(0), null), TaskScheduler.Default); Hub.Loop();
+        if (done.Exception is { } e) { Bad.Add("stopped"); Say("STOPPED BY AN ERROR: " + e.InnerException); }
+        Say(""); Say(Bad.Count == 0 ? "RESULT: all fine." : $"RESULT: {Bad.Count} wrong: " + string.Join("; ", Bad)); Say(""); Say("The log of the app:"); try { Say(File.ReadAllText(Path.Combine(data, "log.txt"))); } catch (IOException) { }
+        Copy(_text.ToString()); Win32.MessageBox(0, (Bad.Count == 0 ? "All fine." : $"{Bad.Count} things are not right yet.") + "\n\nThe folder \"Jarvis report\" is on this desktop, with pictures.\nThe text of the report is in the clipboard: you can paste it into the chat with Claude right now.", "Jarvis Desktop: the test is done", 0x40); return Bad.Count == 0 ? 0 : 1;
+    }
+
+    static async Task All(Hub hub, string data)
+    {
+        JsonElement state = default; int told = 0; hub.OnText = t => { if (!t.StartsWith('{')) return; using var d = JsonDocument.Parse(t); state = d.RootElement.Clone(); told++; };
+        Process? app = null; void Start() => app = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--background --data \"{data}\""));
+        async Task Ask(object what, int wait) { int before = told; Hub.Tell(Hub.Background, JsonSerializer.Serialize(what)); for (int i = 0; i < 100 && told == before; i++) await Task.Delay(50); for (int i = 0; i < 100 && state.ValueKind == JsonValueKind.Object && state.GetProperty("state").TryGetProperty("changing", out var c) && c.GetBoolean(); i++) await Task.Delay(100); await Task.Delay(wait); }
+        using (var v = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")!) Say($"Jarvis Desktop {typeof(VmCheck).Assembly.GetName().Version?.ToString(3)}, {DateTime.Now:yyyy-MM-dd HH:mm}, Windows {v.GetValue("CurrentBuild")}.{v.GetValue("UBR")}, {CultureInfo.InstalledUICulture.Name}, remote session {GetSystemMetrics(0x1000) != 0}");
+        var start = Everything(); var icons = IconPlaces.Read(); Say($"{start.Count} values noted, {icons.Count} icons on the desktop, screens: {Screens()}"); Shot("0-before"); Say("");
+
+        Start(); await Task.Delay(3500); Hub.Tell(Hub.Background, "{\"cmd\":\"ready\"}"); await Task.Delay(800); Check("the background part runs", told > 0); var engine = new SettingsEngine(data); var store = new Store(data); string walls = Path.Combine(AppContext.BaseDirectory, "walls"); int n = 0;
+        foreach (var look in Looks.All)
+        {
+            n++; string name = look.Id + (look.Variant == null ? "" : " " + look.Variant); Say($"{n}. {name}"); var chosen = new Chosen(look.Id, look.Variant, []); await Ask(new { cmd = "apply", look = new { id = look.Id, variant = look.Variant, tunes = new { } }, real = true }, 2600); if (n == 1) Shot("1-question"); await Ask(new { cmd = "keep", title = name }, 900);
+            store.Load(engine); var left = engine.Plan(Catalogue.Wanted(Looks.Of(chosen), true, w => Path.Combine(walls, w + ".jpg"))); Check("Windows took over every setting", left.Count == 0, left.Count == 0 ? null : string.Join("; ", left.Select(c => $"{c.Wanted.Id} is {Catalogue.Say(c.Now)}, should be {Catalogue.Say(c.Wanted)}")));
+            var said = state.TryGetProperty("facts", out var f) && f.ValueKind == JsonValueKind.Object ? f.GetProperty("refused").EnumerateArray().Select(x => x.GetString()).ToList() : []; if (said.Count > 0) Say("        refused: " + string.Join(", ", said)); Say($"        free area of the screens: {Screens()}; Windows taskbar at {Tray()}"); Shot(n + "-" + name.Replace(' ', '-'));
+            if (n == 1) { Say($"        memory of the background part: {Memory(app!):0.0} MB"); Hub.Tell(Hub.Background, "launcher"); await Task.Delay(1500); Shot("1-launcher"); Hub.Tell(Hub.Background, "launcher"); await Task.Delay(700); Hub.Tell(Hub.Background, "canvas"); await Task.Delay(1500); Shot("1-all-windows"); Hub.Tell(Hub.Background, "canvas"); await Task.Delay(900); }
+        }
+        Say(""); Say("Everything back, by the app"); await Ask(new { cmd = "goodbye" }, 2500); Compare(start, Everything()); await Icons(icons); Shot("8-after"); Hub.Tell(Hub.Background, "quit"); await Task.Delay(2000); Check("the app has ended", app!.HasExited);
+        Say(""); Say("Everything back, without the app: it is killed in the middle, then the script runs"); foreach (string f in new[] { "desk.json", "app.json" }) File.Delete(Path.Combine(data, f)); Start(); await Task.Delay(2500); await Ask(new { cmd = "apply", look = new { id = "workbench", variant = (string?)null, tunes = new { } }, real = true }, 2500); await Ask(new { cmd = "keep", title = "Workbench" }, 600); app!.Kill(); await Task.Delay(800);
+        using (var p = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(AppContext.BaseDirectory, "restore.ps1")}\" -Folder \"{data}\" -Keep {Environment.ProcessId}") { RedirectStandardOutput = true, CreateNoWindow = true })!) { string o = await p.StandardOutput.ReadToEndAsync(); await p.WaitForExitAsync(); foreach (string l in o.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Say("        " + l.TrimEnd()); Check("the script says that it worked", p.ExitCode == 0); }
+        await Task.Delay(2500); Compare(start, Everything()); await Icons(icons); Shot("9-after-script");
+    }
+
+    static async Task Icons(List<IconPlace> before) { await Task.Delay(1200); var now = IconPlaces.Read().ToDictionary(i => i.Name); var moved = before.Where(b => !now.TryGetValue(b.Name, out var i) || i != b).Select(b => $"{Path.GetFileName(b.Name)} {b.X},{b.Y} -> {(now.TryGetValue(b.Name, out var i) ? $"{i.X},{i.Y}" : "gone")}").ToList(); Check("the desktop icons lie where they were", moved.Count == 0, moved.Count == 0 ? null : string.Join("; ", moved.Take(8))); }
+    static void Compare(Dictionary<string, string> a, Dictionary<string, string> b)
+    {
+        string[] fine = ["LastUpdated", "TranscodedImage", "CurrentWallpaperPath", "BackgroundHistory", "TaskbarStateLastRun", "WallpaperStyle", "Pattern", "ImageColor"];      // notes that Windows makes for itself
+        var other = a.Keys.Union(b.Keys).Where(k => a.GetValueOrDefault(k, "(not set)") != b.GetValueOrDefault(k, "(not set)")).ToList(); var own = other.Where(k => fine.Any(k.Contains)).ToList(); foreach (string k in other.Except(own)) Say($"        {k}: {Short(a.GetValueOrDefault(k, "(not set)"))} -> {Short(b.GetValueOrDefault(k, "(not set)"))}"); if (own.Count > 0) Say("        Windows' own notes that differ: " + string.Join(", ", own.Select(k => $"{Path.GetFileName(k)} {Short(a.GetValueOrDefault(k, "(not set)"))} -> {Short(b.GetValueOrDefault(k, "(not set)"))}")));
+        Check("every value is as it was", other.Count == own.Count, other.Count == own.Count ? null : (other.Count - own.Count) + " differ");
+    }
+    static string Short(string s) => s.Length > 90 ? s[..88] + "..." : s;
+
+    static Dictionary<string, string> Everything()
+    {
+        var all = new Dictionary<string, string>(); foreach (string path in Keys) { using var k = Registry.CurrentUser.OpenSubKey(path); if (k != null) foreach (string n in k.GetValueNames()) all[path + "\\" + n] = k.GetValue(n, null, RegistryValueOptions.DoNotExpandEnvironmentNames) switch { byte[] b => Convert.ToHexString(b), string[] s => string.Join("|", s), var v => v?.ToString() ?? "" }; }
+        foreach (var e in Catalogue.All.Where(e => e.Path.StartsWith(Live.Root, StringComparison.Ordinal))) all["Windows: " + e.Label] = Live.Read(new(e.Id, e.Path, e.Name)).Text; if (Terminal.There) all["Windows Terminal, the whole file"] = File.ReadAllText(Terminal.File); return all;
+    }
+    static string Screens() => string.Join(" and ", Bars.Bars.Areas()); static string Tray() { nint h = Win32.FindWindow("Shell_TrayWnd", null); return Win32.GetWindowRect(h, out var r) ? $"{r.Left},{r.Top} {r.Width}x{r.Height}" : "nowhere"; }
+    static double Memory(Process p) { p.Refresh(); return p.PrivateMemorySize64 / 1048576.0; }
+
+    /// <summary>A picture of all screens as the user sees them, at half size.</summary>
+    static unsafe void Shot(string name)
+    {
+        int x = GetSystemMetrics(76), y = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79); var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), w); BitConverter.TryWriteBytes(head.AsSpan(8), -h); head[12] = 1; head[14] = 32;
+        nint screen = GetDC(0), dc = CreateCompatibleDC(screen), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map); try { BitBlt(dc, 0, 0, w, h, screen, x, y, 0x40CC0020); using var all = Photo.Of(new ReadOnlySpan<byte>((void*)bits, w * h * 4), w, h); using var half = all.Part(0, 0, w, h, w / 2, h / 2); half.SaveJpeg(Path.Combine(_folder, name + ".jpg"), 84); }
+        catch (Exception e) { Say("        no picture: " + e.Message); } finally { SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ReleaseDC(0, screen); }
+    }
+    static void Copy(string text) { nint m = Marshal.StringToHGlobalUni(text); if (!OpenClipboard(0)) return; EmptyClipboard(); if (SetClipboardData(13, m) == 0) Marshal.FreeHGlobal(m); CloseClipboard(); }
+}

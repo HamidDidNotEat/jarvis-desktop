@@ -57,6 +57,9 @@ public sealed class Bars : IDisposable
     /// <summary>The screens from left to right, for the window.</summary>
     public static object[] Screens() { var all = Stage.All(); return [.. all.OrderBy(s => s.Screen.Left).Select(s => new { main = s.Main, width = s.Screen.Width, height = s.Screen.Height, name = s.Main ? "Main screen" : s.Screen.Left < all[0].Screen.Left ? "Left screen" : s.Screen.Left > all[0].Screen.Left ? "Right screen" : "Second screen" })]; }
 
+    /// <summary>For the report: each screen with its free area.</summary>
+    public static IEnumerable<string> Areas() => Stage.All().Select(s => $"{s.Screen.Width}x{s.Screen.Height} at {s.Screen.Left},{s.Screen.Top} free {s.Work.Left},{s.Work.Top} {s.Work.Width}x{s.Work.Height}");
+
     internal static void Wake() { if (_one is { } b) PostMessage(b._hwnd, Run, 0, 0); }
     internal static void OnMain(Action job) { Queue.Enqueue(job); if (_one is { } b) PostMessage(b._hwnd, Jobs, 0, 0); }
     internal static void Report(string text) => _one?._o.Log("Bar: " + text);

@@ -37,19 +37,18 @@ sealed class JarvisApp : IDisposable
 
     /// <summary>
     /// Puts a look on. Windows is changed by the short helper run, then our own parts come: so they appear once, at the right place and over the
-    /// right picture. When the look has less of our own than before, our parts go first.
+    /// right picture. A look without a strip for the bar comes at once, because the strip has to be gone before the desktop icons are put back.
     /// </summary>
     void Wear(Chosen chosen)
     {
-        var l = Looks.Of(chosen); if (Practice) { Dress(l); return; } bool strip = Strip(l); if (!strip || !_bars.Any) Dress(l, l.Bar == "taskbar" && l.Dock == "none" || !_bars.Any ? null : _look);
+        var l = Looks.Of(chosen); if (Practice) { Dress(l); return; } bool strip = Strip(l); if (!strip) Dress(l);
         _changing = true; SetTimer(_hub.Hwnd, DressTimer, 2500, 0);
         _changer.Ask(new(chosen, true, strip, false, _walls), a => { KillTimer(_hub.Hwnd, DressTimer); _changing = false; _changes = a?.List ?? _changes; _refused = a?.Refused ?? ["Windows did not answer in time"]; if (_refused.Count > 0) Log.Write("Not changed: " + string.Join(", ", _refused)); Dress(l); _store.Load(_engine); Facts("changed"); });
     }
     bool Strip(Look l) => _switches.OwnSpace && (l.Bar is "island" or "strip" || l.Dock == "side");
-    /// <param name="only">When given: nothing new comes yet, only what the new look does not have goes away.</param>
-    void Dress(Look l, Look? only = null)
+    void Dress(Look l)
     {
-        if (only != null && (l.Bar == only.Bar && l.Dock == only.Dock)) return; _look = l; double speed = l.Motion switch { "off" => 0, "quick" => .6, _ => 1 }; bool real = !Practice, own = real && l.Bar != "taskbar";
+        _look = l; double speed = l.Motion switch { "off" => 0, "quick" => .6, _ => 1 }; bool real = !Practice, own = real && l.Bar != "taskbar";
         _bars.Show(new Style(l.Bar, l.Dock, l.Glass, l.Accent, l.On, l.Tint, .16 * speed, l.Screens), own, real && Strip(l)); _canvas.Options = _canvas.Options with { AccentBgr = (l.Accent & 0xFF) << 16 | l.Accent & 0xFF00 | l.Accent >> 16, Speed = speed }; BindKeys();
         if (_hidden) return; _paint.Wear(real ? l.Corners : 8, real && l.Titles == "tinted" ? l.Tint : null); Moving(real ? l.IsOwn("wall") ? l.Moving ? "play" : "pause" : "stop" : "play", true);
     }
@@ -186,7 +185,7 @@ sealed class JarvisApp : IDisposable
     public void Dispose()
     {
         if (_desk.KeepLeft > 0) _desk.Revert(); Hub.Tell(Hub.Window, "close"); _canvas.Dispose(); bool ours = _bars.Any; _bars.Dispose(); _paint.Dispose(); if (!_hidden) _moving.Tell("play");
-        if (!Practice && ours) { _store.Write("order.json", new Order(_desk.Active, false, false, false, _walls)); try { Changer.Start(_folder).Dispose(); } catch (Exception e) { Log.Write("At the end: " + e.Message); } }          // the Windows taskbar comes back, colors and picture stay
+        if (!Practice && ours) { _changer.Finish(); _store.Write("order.json", new Order(_desk.Active, false, false, false, _walls)); try { Changer.Start(_folder).Dispose(); } catch (Exception e) { Log.Write("At the end: " + e.Message); } }          // the Windows taskbar comes back, colors and picture stay
         _tray.Dispose(); for (int i = 1; i <= 6; i++) UnregisterHotKey(_hub.Hwnd, i);
     }
 }

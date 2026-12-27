@@ -63,6 +63,7 @@ static class Win32
     [DllImport("gdi32.dll")] public static extern nint CreateSolidBrush(uint bgr);
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(nint o);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern bool Shell_NotifyIcon(uint what, ref NOTIFYICONDATA d);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")] public static extern int MessageBox(nint h, string text, string title, uint kind);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(nint h, int what, ref int value, int size);
     [DllImport("kernel32.dll")] public static extern nint GetModuleHandle(nint name);
 

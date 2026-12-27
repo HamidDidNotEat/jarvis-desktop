@@ -10,7 +10,7 @@ namespace JarvisDesktop.App;
 /// <summary>Lets the short second run of the program change Windows: one at a time, and always the newest wish last. Nobody waits for it.</summary>
 sealed class Changer(Hub hub, Store store, string folder)
 {
-    (Order Order, Action<Answer?> Done)? _next; bool _busy;
+    (Order Order, Action<Answer?> Done)? _next; bool _busy; Process? _running;
     public bool Busy => _busy || _next != null;
     public void Ask(Order order, Action<Answer?> done) { _next = (order, done); Go(); }
     void Go()
@@ -18,10 +18,12 @@ sealed class Changer(Hub hub, Store store, string folder)
         if (_busy || _next is not { } n) return; _next = null; _busy = true; string answer = Path.Combine(folder, "answer.json"); File.Delete(answer); store.Write("order.json", n.Order);
         ThreadPool.UnsafeQueueUserWorkItem(_ =>
         {
-            Answer? a = null; try { using var p = Start(folder); if (p.WaitForExit(45000)) a = store.Read<Answer>("answer.json"); else { p.Kill(); Log.Write("Changing Windows took too long and was stopped"); } if (a == null) Log.Write("Changing Windows failed, code " + (p.HasExited ? p.ExitCode : -1)); } catch (Exception e) { Log.Write("Changing Windows failed: " + e); }
-            hub.Post(_ => { _busy = false; n.Done(a); Go(); }, null);
+            Answer? a = null; try { using var p = Start(folder); _running = p; if (p.WaitForExit(45000)) a = store.Read<Answer>("answer.json"); else { p.Kill(); Log.Write("Changing Windows took too long and was stopped"); } if (a == null) Log.Write("Changing Windows failed, code " + (p.HasExited ? p.ExitCode : -1)); } catch (Exception e) { Log.Write("Changing Windows failed: " + e); }
+            _running = null; hub.Post(_ => { _busy = false; n.Done(a); Go(); }, null);
         }, null);
     }
+    /// <summary>The app ends: a run that has just begun may finish first.</summary>
+    public void Finish() { try { _running?.WaitForExit(4000); } catch (InvalidOperationException) { } }
     public static Process Start(string folder) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--change \"{folder}\"") { CreateNoWindow = true })!;
 }
 
@@ -29,12 +31,11 @@ sealed class Changer(Hub hub, Store store, string folder)
 /// Corners and title bar colors of all windows. Windows has no setting for them, but a function for each window. So every window gets them,
 /// also those that open later (Windows tells us). Nothing is changed inside of other programs, and at the end each window gets its own back.
 /// </summary>
-sealed class WindowPaint : IDisposable
+sealed class WindowPaint(Func<uint, bool>? only = null) : IDisposable
 {
     [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(nint h); [DllImport("user32.dll")] static extern bool DeregisterShellHookWindow(nint h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
     const string Class = "JarvisDesktop.Paint"; const int Corner = 33, Caption = 35, Text = 36, Default = -1; static readonly uint Shell = RegisterWindowMessage("SHELLHOOK");
-    readonly WndProc _proc; nint _hwnd; int _corner; int _caption = Default, _text = Default; readonly Dictionary<nint, int> _painted = [];
-    public WindowPaint() => _proc = Handle;
+    WndProc? _proc; nint _hwnd; int _corner; int _caption = Default, _text = Default; readonly Dictionary<nint, int> _painted = [];
 
     /// <param name="corners">0 square, 4 slightly round, 8 as Windows does it.</param>
     /// <param name="title">Color of the title bars, 0xRRGGBB. Null: as Windows does it.</param>
@@ -42,18 +43,18 @@ sealed class WindowPaint : IDisposable
     {
         int corner = corners switch { 0 => 1, 4 => 3, _ => 0 }, caption = title is { } c ? (int)((c & 0xFF) << 16 | c & 0xFF00 | c >> 16) : Default, text = title == null ? Default : 0xF0F3F1; if ((corner, caption, text) == (_corner, _caption, _text)) return;
         (_corner, _caption, _text) = (corner, caption, text); if (corner == 0 && caption == Default) { Back(); return; }
-        if (_hwnd == 0) { var c2 = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = _proc, Instance = GetModuleHandle(0), Name = Class }; RegisterClassEx(ref c2); _hwnd = CreateWindowEx(ToolWindow, Class, "", Popup, 0, 0, 0, 0, 0, 0, c2.Instance, 0); RegisterShellHookWindow(_hwnd); }
-        foreach (var w in WindowList.Read()) Paint(w.Handle);
+        if (_hwnd == 0) { _proc = Handle; var c2 = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = _proc, Instance = GetModuleHandle(0), Name = Class }; RegisterClassEx(ref c2); _hwnd = CreateWindowEx(ToolWindow, Class, "", Popup, 0, 0, 0, 0, 0, 0, c2.Instance, 0); RegisterShellHookWindow(_hwnd); }
+        foreach (var w in WindowList.Read(only)) Paint(w.Handle);
     }
     void Paint(nint h)
     {
-        GetWindowThreadProcessId(h, out uint pid); if (pid == Environment.ProcessId || !IsWindow(h)) return; if (!_painted.ContainsKey(h)) { if (DwmGetWindowAttribute(h, Corner, out int own, 4) != 0) own = 0; _painted[h] = own; }
+        GetWindowThreadProcessId(h, out uint pid); if (pid == Environment.ProcessId || !IsWindow(h) || only?.Invoke(pid) == false) return; if (!_painted.ContainsKey(h)) { if (DwmGetWindowAttribute(h, Corner, out int own, 4) != 0) own = 0; _painted[h] = own; }
         Set(h, Corner, _corner == 0 ? _painted[h] : _corner); Set(h, Caption, _caption); Set(h, Text, _text);
     }
     static void Set(nint h, int what, int value) => DwmSetWindowAttribute(h, what, ref value, 4);
     nint Handle(nint h, uint m, nint w, nint l)
     {
-        if (m == Shell) { switch ((int)w & 0xFFFF) { case 1: Paint(l); break; case 4 or 0x8004: if (l != 0 && !_painted.ContainsKey(l) && WindowList.Read().Any(x => x.Handle == l)) Paint(l); break; case 2: _painted.Remove(l); break; } return 0; }
+        if (m == Shell) { switch ((int)w & 0xFFFF) { case 1: Paint(l); break; case 4 or 0x8004: if (l != 0 && !_painted.ContainsKey(l) && WindowList.Read(only).Any(x => x.Handle == l)) Paint(l); break; case 2: _painted.Remove(l); break; } return 0; }
         return DefWindowProc(h, m, w, l);
     }
     void Back()

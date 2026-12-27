@@ -1,7 +1,7 @@
 ﻿# Puts your own Windows back WITHOUT the app. Works with the PowerShell that is part of every Windows (5.1).
 # It needs the file "my-windows.json", in which the app saved the original values before its first change.
 #   "Put everything back.cmd" starts it. By hand:  .\restore.ps1 -Show   only shows what it would put back, and changes nothing
-param([string]$Folder = "$env:LOCALAPPDATA\Jarvis Desktop", [switch]$Show, [string]$Hive)     # -Hive: a private registry file, only for tests
+param([string]$Folder = "$env:LOCALAPPDATA\Jarvis Desktop", [switch]$Show, [string]$Hive, [int]$Keep)     # -Hive: a private registry file, -Keep: a program that stays open. Both only for tests
 $ErrorActionPreference = 'Stop'; $test = $Hive -ne ''; $User = [Microsoft.Win32.Registry]::CurrentUser; $Machine = [Microsoft.Win32.Registry]::LocalMachine
 
 Add-Type -TypeDefinition @"
@@ -97,7 +97,7 @@ $live = @($saved | Where-Object { $_.Path -like 'WINDOWS\*' }); $plain = @($save
 if ($Show) { "Would put back $($live.Count) things through Windows itself and these values:"; foreach ($v in $plain) { $now = Read-Now $v; if ($now -cne (Want $v)) { "  {0}: {1} -> {2}" -f $v.Id, $now, (Want $v) } }; return }
 
 if (-not $test) {
-    'Closing the app ...'; Get-Process JarvisDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; [Jd]::PlainWindows()      # bar, dock and the strip at the top disappear with it
+    'Closing the app ...'; Get-Process JarvisDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $Keep } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; [Jd]::PlainWindows()      # bar, dock and the strip at the top disappear with it
     Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Jarvis Desktop' -ErrorAction SilentlyContinue                                                            # it no longer starts with Windows
     foreach ($f in 'desk.json', 'order.json') { $at = Join-Path $Folder $f; if (Test-Path -LiteralPath $at) { Move-Item -LiteralPath $at "$at.old" -Force } }                                 # and it will not put the look on again
 }

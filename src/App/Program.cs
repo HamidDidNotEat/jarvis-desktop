@@ -6,6 +6,7 @@ using JarvisDesktop.Settings;
 //   --background                    only the background part: this is how it starts with Windows
 //   --canvas  --launcher  --quit    tells the background part to show all windows, to open the launcher, or to end
 //   --restore                       puts your own Windows back, also when the app itself does not run
+//   --check                         tests everything for real, only in a virtual machine
 //   --data <folder>  --ui <folder>  other folders, for tests
 // Short runs that do one thing and end, started by the app itself:
 //   --change <folder>               changes Windows as order.json says
@@ -31,6 +32,10 @@ static class Program
             case "--change" when args.Length == 2: return Short(args[1], () => ChangeRun.Run(args[1]));
             case "--own" when args.Length == 2: return Short(args[1], () => ChangeRun.Snapshot(new Store(args[1]), new SettingsEngine(args[1])));
             case "--picture" when args.Length == 3: return Short(args[1], () => ChangeRun.Add(new Store(args[1]), args[2]));
+            case "--check": return VmCheck.Run();
+#if DEBUG
+            case "--paint-test" when args.Length == 3: Log.Start(args[1]); return PaintTest.Run(args[2]);
+#endif
             case "--restore": return Short(data, () => Restore(data));
         }
         string role = new[] { "background", "canvas", "launcher", "quit" }.FirstOrDefault(c => args.Contains("--" + c)) ?? "window"; if (role is "canvas" or "launcher" or "quit") return Hub.Tell(Hub.Background, role) || role == "quit" ? 0 : 1;
