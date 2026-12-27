@@ -17,7 +17,7 @@
   App.saveLook = name => send({ cmd: 'saveLook', look: chosen(), name }); App.deleteLook = id => { if (S.selected === id) { S.selected = 'monolith'; S.tunes = {}; } send({ cmd: 'deleteLook', id }); };
   App.setReal = on => send({ cmd: 'real', on }); App.setSwitch = (name, on) => send({ cmd: 'switch', name, on }); App.setKey = (name, keys) => send({ cmd: 'key', name, keys }); App.sleepKeys = on => send({ cmd: 'sleepKeys', on });
   App.pick = () => send({ cmd: 'pick' }); App.removePicture = id => { if (S.tunes.wall === id) delete S.tunes.wall; send({ cmd: 'removePicture', id }); };
-  App.openEngine = () => send({ cmd: 'engine' }); let looked = 0; addEventListener('focus', () => { if (App.look().wall === 'engine' && Date.now() - looked > 4000) { looked = Date.now(); send({ cmd: 'engineLook' }); } });   // back from Wallpaper Engine: what does it show now?
+  App.openEngine = () => send({ cmd: 'engine' }); let looked = 0; addEventListener('focus', () => { if ((App.look().wall === 'engine' || !DATA.pc.engine) && Date.now() - looked > 4000) { looked = Date.now(); send({ cmd: 'engineLook' }); } });   // back from Wallpaper Engine, or from Steam: what does it show, is it there now?
   App.restorePoint = () => send({ cmd: 'restorePoint' }); App.openFolder = () => send({ cmd: 'folder' }); App.goodbye = () => send({ cmd: 'goodbye' });
 
   /** The measured numbers replace the ones that came with the app. */

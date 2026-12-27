@@ -73,6 +73,6 @@ static class Program
     static int Restore(string data)
     {
         if (Hub.Tell(Hub.Background, "restore")) return 0; Autostart.On = false; foreach (string f in new[] { "desk.json" }) if (File.Exists(Path.Combine(data, f))) File.Move(Path.Combine(data, f), Path.Combine(data, f + ".old"), true); if (!Directory.Exists(data)) return 0;
-        var store = new Store(data); store.Write("order.json", new Order(Chosen.MyWindows, false, false, false, "")); int code = ChangeRun.Run(data); Log.Write("Everything put back, " + (code == 0 ? "all of it" : "not accepted: " + string.Join(", ", store.Read<Answer>("answer.json")?.Refused ?? []))); return code;
+        var store = new Store(data); var moving = new MovingWallpaper(store); if (moving.Own && moving.Touched) moving.Tell("play"); store.Write("order.json", new Order(Chosen.MyWindows, false, false, false, "")); int code = ChangeRun.Run(data); Log.Write("Everything put back, " + (code == 0 ? "all of it" : "not accepted: " + string.Join(", ", store.Read<Answer>("answer.json")?.Refused ?? []))); return code;
     }
 }

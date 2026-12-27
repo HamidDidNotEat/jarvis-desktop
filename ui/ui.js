@@ -88,7 +88,8 @@
   const GW = 640, GH = 360, glasses = {}, photos = {};
   const photo = wall => photos[wall] ??= /* wall = the address of the picture */ new Promise(done => { const i = new Image(); i.onload = () => done(i); i.src = wall; });
   const cover = (g, i, w, h) => { const k = Math.max(w / i.width, h / i.height), iw = i.width * k, ih = i.height * k; g.imageSmoothingQuality = 'high'; g.drawImage(i, (g.canvas.width - w) / 2 + (w - iw) * .5, (g.canvas.height - ih) / 2, iw, ih); };
-  const glassOf = wall => { const at = Desk.src(wall); return glasses[at] ??= (() => {
+  const glassOf = wall => { const at = Desk.src(wall), file = at.split('?')[0]; return glasses[at] ??= (() => {
+    for (const k of Object.keys(glasses)) if (file !== at && k.split('?')[0] === file) { delete glasses[k]; delete photos[k]; } // an older picture of the same wallpaper
     const c = Object.assign(document.createElement('canvas'), { width: GW, height: GH }), g = c.getContext('2d'); g.filter = 'blur(5.6px) saturate(1.45)'; photo(at).then(i => cover(g, i, GW + 40, GH + 40)); return c;
   })(); };
   const lineUp = () => { // in the demo the glass lies exactly over the picture behind it; in the app it fills the window

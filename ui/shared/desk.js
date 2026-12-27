@@ -29,7 +29,7 @@
     time, pic, src,
     /** opts.windows: draw two example windows (default true). opts.second: the second screen, without bar and dock */
     mount(el, look, opts = {}) {
-      const o = { windows: true, second: false, ...opts }; let last = look;
+      const o = { windows: true, second: false, ...opts }; let last = look, shown = src(look.wall);
       const inner = l => o.second ? (o.windows ? model(l) : '') + (l.bar === 'taskbar' || l.screens ? bars[l.bar]() : '') : front(l, o);
       el.className = cls(look) + (el.dataset.keep ? ' ' + el.dataset.keep : ''); el.style.cssText += ';' + vars(look);
       el.innerHTML = `<div class="desk-in"><div class="walls" data-part="wallpaper"><div class="wall w-${look.wall}" style='${wall(look)}'></div></div><div class="front">${inner(look)}</div></div>`;
@@ -37,8 +37,9 @@
       return {
         el,
         update(l, still = false) {
-          if (l.wall !== last.wall && still) walls.innerHTML = `<div class="wall w-${l.wall}" style='${wall(l)}'></div>`;
-          else if (l.wall !== last.wall) { const w = document.createElement('div'); w.className = `wall fresh w-${l.wall}`; w.style.cssText = wall(l); walls.append(w); requestAnimationFrame(() => requestAnimationFrame(() => w.classList.remove('fresh'))); setTimeout(() => { while (walls.children.length > 1 && walls.lastChild !== walls.firstChild) walls.firstChild.remove(); }, 420); }
+          const now = src(l.wall), other = l.wall !== last.wall || now !== shown; shown = now; // the animated wallpaper can get a new picture while it is shown
+          if (other && still) walls.innerHTML = `<div class="wall w-${l.wall}" style='${wall(l)}'></div>`;
+          else if (other) { const w = document.createElement('div'); w.className = `wall fresh w-${l.wall}`; w.style.cssText = wall(l); walls.append(w); requestAnimationFrame(() => requestAnimationFrame(() => w.classList.remove('fresh'))); setTimeout(() => { while (walls.children.length > 1 && walls.lastChild !== walls.firstChild) walls.firstChild.remove(); }, 420); }
           el.className = cls(l) + (el.dataset.keep ? ' ' + el.dataset.keep : ''); for (const [k, v] of [['--accent', l.accent], ['--on', l.on], ['--tint', l.tint], ['--corner', l.corners]]) el.style.setProperty(k, v);
           if (key(l) !== key(last)) { frontEl.innerHTML = inner(l); frontEl.classList.remove('arrive'); if (!still) { void frontEl.offsetWidth; frontEl.classList.add('arrive'); } }
           last = l;

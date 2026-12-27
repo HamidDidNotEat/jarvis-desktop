@@ -80,7 +80,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith($"https://{Site}/", StringComparison.Ordinal)) OnMessage?.Invoke(e.WebMessageAsJson); };
         web.ProcessFailed += async (_, e) =>
         {
-            Log.Write("WebView2 stopped: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) { web.Reload(); return; } if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
+            Log.Write($"WebView2 stopped: {e.ProcessFailedKind}, {e.Reason}, code {e.ExitCode}"); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) { web.Reload(); return; } if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
             _view = null; if (_again++ >= 2) { Close(); return; } await Task.Delay(500); if (IsOpen) MakeView(ground);
         };
     }

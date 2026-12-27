@@ -85,7 +85,7 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
     /// <summary>The window of Wallpaper Engine, or its page on Steam. The page cannot name an address, there are only these two.</summary>
     void OpenEngine()
     {
-        string how = MovingWallpaper.Open(); Say(how); if (how != "engineOpen") return; Hub.Tell(Hub.Background, "{\"cmd\":\"engineOpened\"}");
+        bool ran = MovingWallpaper.Runs; string how = MovingWallpaper.Open(); Say(how); if (how != "engineOpen") return; Hub.Tell(Hub.Background, "{\"cmd\":\"engineOpened\",\"ran\":" + (ran ? "true}" : "false}"));
         Side(() => { Thread.Sleep(15000); return MovingWallpaper.Runs ? 0 : 1; }, code => { if (code == 1) MovingWallpaper.BySteam(); });                  // it did not start this way: then the way of the Start menu
     }
 

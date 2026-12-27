@@ -43,6 +43,9 @@ public sealed unsafe class Photo : IDisposable
     public byte[] Pixels() { var d = new Data(); Ok(GdipBitmapLockBits(_b, new Rect { W = Width, H = Height }, 1, Bgr32, ref d)); var all = new byte[Width * Height * 4]; for (int y = 0; y < Height; y++) Marshal.Copy(d.Scan + y * d.Line, all, y * Width * 4, Width * 4); _ = GdipBitmapUnlockBits(_b, ref d); return all; }
     public void Dispose() { if (_b != 0) _ = GdipDisposeImage(_b); _b = 0; }
 
+    /// <summary>How different two pictures are for the eye from far away: 0 = the same, 255 = black and white.</summary>
+    public double Distance(Photo other) { using var a = Cover(32, 18); using var b = other.Cover(32, 18); byte[] x = a.Pixels(), y = b.Pixels(); long sum = 0; for (int i = 0; i < x.Length; i++) if (i % 4 != 3) sum += Math.Abs(x[i] - y[i]); return sum / (32 * 18 * 3.0); }
+
     /// <summary>The desktop as it is now (picture and icons, without windows), only the main screen.</summary>
     public static Photo? Desktop()
     {

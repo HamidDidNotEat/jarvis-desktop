@@ -65,8 +65,11 @@ sealed class WindowPaint(Func<uint, bool>? only = null) : IDisposable
     public void Dispose() { (_corner, _caption, _text) = (0, Default, Default); Back(); }
 }
 
-/// <summary>What the app has to remember about Wallpaper Engine. Own = it already belonged to the user's own desktop, before this app. Told = the last thing we told it, null = nobody knows (the user was in its window).</summary>
-public sealed record EngineState(bool Own, string? Told);
+/// <summary>
+/// What the app has to remember about Wallpaper Engine. Own = it belongs to the user's own desktop. Told = the last thing we told it, null = nobody knows
+/// (the user was in its window). Id = the running program this is about: one that was started again, for example with the PC, has forgotten it. Ours = it only runs because of us.
+/// </summary>
+public sealed record EngineState(bool Own, string? Told, long Id = 0, bool Ours = false);
 
 /// <summary>
 /// Wallpaper Engine draws over the desktop picture of Windows. For a look with a picture of its own it stops (and frees its memory), for "still"
@@ -78,36 +81,57 @@ sealed class MovingWallpaper(Store store)
     const string App = "431960", OnSteam = "steam://rungameid/" + App, Shop = "https://store.steampowered.com/app/" + App + "/Wallpaper_Engine/";
     EngineState _state = store.Read<EngineState>("engine.json") ?? new(false, "play"); void Save(EngineState s) { if (s == _state) return; _state = s; store.Write("engine.json", s); }
 
-    public static string? Program { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\WallpaperEngine"); return Hide ? null : k?.GetValue("installPath") is string p && File.Exists(p) ? p : null; } }
-    /// <summary>Steam has it, but it was never started: then only Steam knows where it is.</summary>
-    static bool SteamHasIt { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\Apps\" + App); return !Hide && k?.GetValue("Installed") is int n && n != 0; } }
-    /// <summary>For tests: as if it were not installed.</summary>
-    static bool Hide =>
+    /// <summary>For tests: a folder that plays Wallpaper Engine. wallpaper64.exe = installed (never started), id.txt = it runs, starts.txt = it starts with Windows, now.jpg = what it shows.</summary>
+    static string? Fake =>
 #if DEBUG
-        Environment.GetEnvironmentVariable("JARVIS_NO_ENGINE") != null;
+        Environment.GetEnvironmentVariable("JARVIS_ENGINE");
 #else
-        false;
+        null;
 #endif
+    public static string? Program { get { string? p = Fake is { } f ? Path.Combine(f, "wallpaper64.exe") : Installed; return File.Exists(p) ? p : null; } }
+    static string? Installed { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\WallpaperEngine"); return k?.GetValue("installPath") as string; } }
+    /// <summary>Steam has it, but it was never started: then only Steam knows where it is.</summary>
+    static bool SteamHasIt { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\Apps\" + App); return Fake == null && k?.GetValue("Installed") is int n && n != 0; } }
     public static bool There => Program != null || SteamHasIt;
-    public static bool Runs { get { foreach (string n in new[] { "wallpaper64", "wallpaper32" }) { var all = Process.GetProcessesByName(n); foreach (var p in all) p.Dispose(); if (all.Length > 0) return true; } return false; } }
-    static bool StartsWithWindows { get { using var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Wallpaper Engine Service"); if (service?.GetValue("Start") is 2) return true; using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"); return run?.GetValueNames().Any(n => (run.GetValue(n) as string)?.Contains("wallpaper_engine", StringComparison.OrdinalIgnoreCase) == true) == true; } }
+    public static bool Runs => Id != 0;
+    /// <summary>Which one runs. 0 = none.</summary>
+    static long Id
+    {
+        get
+        {
+            if (Fake is { } f) return File.Exists(Path.Combine(f, "id.txt")) ? long.Parse(File.ReadAllText(Path.Combine(f, "id.txt"))) : 0; using var me = Process.GetCurrentProcess(); long id = 0;
+            foreach (string n in new[] { "wallpaper64", "wallpaper32" }) foreach (var p in Process.GetProcessesByName(n)) using (p) if (id == 0) try { if (p.SessionId == me.SessionId) { id = p.Id; id ^= p.StartTime.Ticks; } } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            return id;
+        }
+    }
+    static bool StartsWithWindows
+    {
+        get
+        {
+            if (Fake is { } f) return File.Exists(Path.Combine(f, "starts.txt")); using var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Wallpaper Engine Service"); if (service?.GetValue("Start") is 2) return true;
+            using var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"); return run?.GetValueNames().Any(n => (run.GetValue(n) as string)?.Contains("wallpaper_engine", StringComparison.OrdinalIgnoreCase) == true) == true;
+        }
+    }
 
-    /// <summary>Its desktop can be seen now, as far as we know.</summary>
-    public bool Shows => Runs && _state.Told != "stop";
-    public bool Own => _state.Own; public bool Touched => _state.Told is "stop" or "pause";
-    /// <summary>Called while the user's own Windows is in use: is it part of it?</summary>
-    public void Note() => Save(_state with { Own = Program != null && (Runs || StartsWithWindows) });
+    /// <summary>One that has just started always plays, whatever we have told the one before it.</summary>
+    EngineState Now() { long id = Id; if (id != _state.Id) Save(_state with { Id = id, Told = "play", Ours = _state.Ours && _state.Id == 0 }); return _state; }    /// <summary>Its desktop can be seen now, as far as we know.</summary>
+    public bool Shows { get { var s = Now(); return s.Id != 0 && s.Told != "stop"; } }
+    public bool Own => _state.Own;
+    /// <summary>We have stopped it, or it stands still because of us.</summary>
+    public bool Touched => Now().Told is "stop" or "pause";
+    /// <summary>Called while the user's own Windows is in use: does it belong to it? Not when it only runs because of us.</summary>
+    public void Note() { var s = Now(); Save(s with { Own = Program != null && (StartsWithWindows || s.Id != 0 && !s.Ours) }); }
     /// <summary>The user goes into its window and may change anything there. So the next look says again what it wants.</summary>
-    public void Forget() => Save(_state with { Told = null });
+    /// <param name="ran">It was running before.</param>
+    public void Opened(bool ran) { var s = Now(); Save(s with { Told = null, Ours = s.Ours || !ran }); }
 
     /// <param name="start">The look needs it: start it when it does not run.</param>
     /// <returns>False: it does not run (yet).</returns>
     public bool Tell(string what, bool start = false)
     {
-        if (Program is not { } program) return true; if (!Runs) { if (start) Run(program, "-silent"); Save(_state with { Told = "play" }); return what == "play"; }                       // it always begins with playing. Anything else is said when it is there
-        if (what == _state.Told) return true; if (Run(program, "-control " + what)) Save(_state with { Told = what }); return true;
-    }
-    static bool Run(string program, string arguments)
+        if (Program is not { } program) return true; var s = Now(); if (s.Id == 0) { if (start && Run(program, "-silent")) Save(s with { Ours = true }); return what == "play"; }          // it always begins with playing. Anything else is said when it is there
+        if (what == s.Told) return true; if (Run(program, "-control " + what)) Save(s with { Told = what }); return true;
+    }    static bool Run(string program, string arguments)
     {
 #if DEBUG
         if (Environment.GetEnvironmentVariable("JARVIS_PRETEND") != null) { Log.Write("Would run " + Path.GetFileName(program) + " " + arguments); return true; }

@@ -52,14 +52,22 @@ public static class ChangeRun
     }
 
     /// <summary>What Wallpaper Engine shows right now, as a small picture with its colors. The bar and the accent color follow it.</summary>
+    /// <returns>0 = another picture than the last time. 3 = still the same, it only moves a little. Then nothing is written.</returns>
     public static int EngineShot(Store store)
     {
-        using var desktop = Photo.Desktop(); if (desktop == null) return 1; string file = Path.Combine(store.PicturesFolder, "engine.jpg"); using (var small = desktop.Cover(1600, 900)) small.SaveJpeg(file, 86);
-        var c = Palette.Of(desktop);
-        bool Near(uint a, uint b) => new[] { 0, 8, 16 }.All(s => Math.Abs((int)(a >> s & 255) - (int)(b >> s & 255)) <= 16);                       // it moves all the time: a slightly other picture is no reason for other colors
-        store.ChangePictures(all => { var old = all.FirstOrDefault(p => p.Id == Looks.Engine); all.RemoveAll(p => p.Id == Looks.Engine); all.Add(old != null && Near(old.Accent, c.Accent) ? old with { File = file } : new(Looks.Engine, "Animated", c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); }); return 0;
+        using var desktop = Seen(); if (desktop == null) return 1; string file = Path.Combine(store.PicturesFolder, "engine.jpg"); var c = Palette.Of(desktop); var old = store.Pictures.FirstOrDefault(p => p.Id == Looks.Engine);
+        bool near = old != null && new[] { 0, 8, 16 }.All(s => Math.Abs((int)(old.Accent >> s & 255) - (int)(c.Accent >> s & 255)) <= 16);
+        if (near && File.Exists(file)) try { using var was = Photo.Load(file); if (was.Distance(desktop) < 6) return 3; } catch (InvalidDataException) { }
+        using (var small = desktop.Cover(1600, 900)) small.SaveJpeg(file, 86);
+        store.ChangePictures(all => { all.RemoveAll(p => p.Id == Looks.Engine); all.Add(near ? old! with { File = file } : new(Looks.Engine, "Animated", c.Accent, c.On, c.Tint, c.Ground, c.Veil, file)); }); return 0;
     }
-
+    static Photo? Seen()
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("JARVIS_ENGINE") is { } test) return Photo.Load(Path.Combine(test, "now.jpg"));
+#endif
+        return Photo.Desktop();
+    }
     /// <summary>Adds a picture of the user: a copy in our folder (the original stays untouched), a small one for the previews, and its colors.</summary>
     public static int Add(Store store, string source)
     {
