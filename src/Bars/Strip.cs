@@ -29,9 +29,9 @@ sealed class Strip(Bars all, Shape shape, Side side, List<Part> left, List<Part>
     protected override int Margin => shape == Shape.Pill ? (int)U(14) : 0;
 
     /// <summary>Puts all parts at their place and draws them again.</summary>
-    public void Refresh()
+    public override void Refresh()
     {
-        var m = all.Screen; int h = (int)MathF.Round(U(shape == Shape.Full ? 34 : 42)); float Row(List<Part> parts, float x) { bool first = true; foreach (var p in parts) { if (!p.There()) { p.Place = default; continue; } if (!first) x += U(p.Gap); first = false; float w = p.Width(); p.Place = Box.At(x, 0, w, h); x += w; } return x; }
+        if (Sleeps()) return; var m = all.Screen; int h = (int)MathF.Round(U(shape == Shape.Full ? 34 : 42)); float Row(List<Part> parts, float x) { bool first = true; foreach (var p in parts) { if (!p.There()) { p.Place = default; continue; } if (!first) x += U(p.Gap); first = false; float w = p.Width(); p.Place = Box.At(x, 0, w, h); x += w; } return x; }
         float end = Row(left, Pad); int width = shape == Shape.Full ? m.Width : (int)MathF.Ceiling(end) + Pad;
         if (middle != null) { float w = Row(middle, 0); Row(middle, (width - w) / 2); } if (right != null) { float w = Row(right, 0); Row(right, width - Pad - w); }
         int gap = (int)MathF.Round(U(14)), x = shape == Shape.Full ? m.Left : side == Side.Middle ? m.Left + (m.Width - width) / 2 : side == Side.Left ? m.Left + gap : m.Right - gap - width, y = shape == Shape.Pill ? m.Top + gap : m.Top;
@@ -54,6 +54,13 @@ sealed class Strip(Bars all, Shape shape, Side side, List<Part> left, List<Part>
     protected override void MouseLeft() { _over = null; Refresh(); all.Tip(null, default, false, this); }
     protected override void Clicked(int button, int x, int y) { var p = At(x); if (button == 0) p?.Click?.Invoke(); else if (button == 2) p?.Middle?.Invoke(); all.Tip(null, default, false, this); }
     protected override void Wheel(int steps, int x, int y) => At(x)?.Wheel?.Invoke(steps);
+    /// <summary>For tests: the parts in which nothing bright can be seen, although they should be there.</summary>
+    public List<string> Missing()
+    {
+        var list = new List<string>(); if (Paper is not { } p) return list; var px = p.Pixels;
+        for (int n = 0; n < _parts.Length; n++) { var b = _parts[n].Place; if (b.Width <= 0) continue; int bright = 0; for (int y = 4; y < p.Height - 6; y++) for (int x = (int)b.Left; x < Math.Min(b.Right, p.Width); x++) { int i = (y * p.Width + x) * 4; if (px[i] + px[i + 1] + px[i + 2] > 250) bright++; } if (bright < 12) list.Add($"part {n} ({_parts[n].Tip?.Invoke()}) at {b.Left:0}"); }
+        return list;
+    }
     /// <summary>For tests: what is at this place.</summary>
     public string? TipAt(int x) => At(x)?.Tip?.Invoke();
     /// <summary>Where a menu or a name tag for this part belongs: the middle of the part, and the lower edge of the bar.</summary>

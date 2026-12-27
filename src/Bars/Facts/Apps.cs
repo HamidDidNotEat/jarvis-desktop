@@ -18,7 +18,7 @@ public static unsafe partial class Apps
     [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W, H; }
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string name, void* context, in Guid iid, out void* item);
     [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(nint h, in Guid iid, out void* store);
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern bool ShellExecuteEx(ref Execute e);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ShellExecuteEx(ref Execute e);
     [DllImport("ole32.dll")] static extern int PropVariantClear(Variant* v);
     [DllImport("kernel32.dll")] static extern nint OpenProcess(uint rights, bool inherit, uint pid); [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(nint process, uint how, StringBuilder name, ref int length);
@@ -106,6 +106,11 @@ public static unsafe partial class Apps
         finally { DeleteObject(map); }
     }
 
-    /// <summary>Like a click in the taskbar.</summary>
-    public static bool Start(string target, string? parameters = null) { var e = new Execute { Size = Marshal.SizeOf<Execute>(), Mask = 0x400, File = target, Parameters = parameters, Show = 1 }; return target.Length > 0 && ShellExecuteEx(ref e); }
+    /// <summary>Like a click in the taskbar. On its own short thread, because Windows can take seconds until it answers (virus protection, a sleeping disk).</summary>
+    public static void Start(string target, string? parameters = null)
+    {
+        if (target.Length == 0) return;
+        var t = new Thread(() => { var e = new Execute { Size = Marshal.SizeOf<Execute>(), Mask = 0x400 | 0x100, File = target, Parameters = parameters, Show = 1 }; if (!ShellExecuteEx(ref e)) Bars.Report("Windows did not start it, error " + Marshal.GetLastWin32Error()); }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA); t.Start();
+    }
 }

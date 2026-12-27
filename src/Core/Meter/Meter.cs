@@ -22,7 +22,6 @@ public sealed class Meter(int backgroundPid) : IDisposable
 {
     static readonly (string Part, Regex Name)[] Groups =
     [
-        ("seelen", new("^(seelen-ui|slu|slu-service)$", RegexOptions.IgnoreCase)),
         ("wallpaper", new("^(wallpaper32|wallpaper64|webwallpaper.*|wallpaperservice.*)$", RegexOptions.IgnoreCase)),
         ("windows", new("^dwm$", RegexOptions.IgnoreCase))
     ];

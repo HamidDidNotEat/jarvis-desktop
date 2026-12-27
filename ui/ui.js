@@ -21,7 +21,7 @@
     { id: 'performance', icon: 'gauge', name: 'Performance', line: 'What this look costs, compared with your own Windows.' },
     { id: 'back', icon: 'undo', name: 'Go back', line: 'Everything that is different from your own Windows.' }
   ];
-  const KINDS = { memory: ['Memory', ' MB'], cpu: ['Processor', '%'], card: ['Graphics card', '%'] }, PART_ICON = { seelen: 'dock', app: 'sliders', wallpaper: 'image', windows: 'window' };
+  const KINDS = { memory: ['Memory', ' MB'], cpu: ['Processor', '%'], card: ['Graphics card', '%'] }, PART_ICON = { bars: 'dock', app: 'sliders', wallpaper: 'image', windows: 'window' };
   // How dark the glass has to be over each picture, so that white text stays readable on its brightest spot
   const VEIL = { forest: 45, city: 40, grey: 46, saturn: 60, workbench: 40, lean: 40 };
   const onMap = (id = page) => id === 'desk' || Stage.PARTS.includes(id);
@@ -33,7 +33,7 @@
     <div class="g-panel">
       <div class="g-glass" aria-hidden="true"><div class="g-pics"></div><div class="g-dark"></div></div>
       <div class="g-strip"></div>
-      <header class="g-title"><span class="g-app">${icon('sliders', 18)}</span>Jarvis Desktop<p class="g-practice" hidden>Practice mode. Nothing on your PC is changed.</p></header>
+      <header class="g-title"><span class="g-app">${icon('sliders', 18)}</span>Jarvis Desktop<p class="g-practice" hidden>Practice mode: only the bar and the dock are real</p></header>
       <p class="g-say" role="status"></p>
       <div class="winbtns"><button tabindex="-1" data-win="minimize" aria-label="Minimize">${icon('minimize', 14)}</button><button tabindex="-1" data-win="maximize" aria-label="Maximize">${icon('maximize', 14)}</button><button tabindex="-1" data-win="close" aria-label="Close">${icon('close', 14)}</button></div>
       <aside class="g-rail">
@@ -54,7 +54,7 @@
     </div>
     <section class="g-keep" role="alertdialog" aria-labelledby="g-keep-h" aria-describedby="g-keep-p g-keep-q" inert>
       <b class="g-left" aria-hidden="true">15</b>
-      <div><h2 id="g-keep-h">Keep this look?</h2><p id="g-keep-p">Without an answer, your old look comes back.</p><p id="g-keep-q" class="g-exercise" hidden>Practice mode. Nothing on your PC is changed.</p></div>
+      <div><h2 id="g-keep-h">Keep this look?</h2><p id="g-keep-p">Without an answer, your old look comes back.</p><p id="g-keep-q" class="g-exercise" hidden>Practice mode: only the bar and the dock are real.</p></div>
       <button class="g-btn" data-do="revert"><i class="g-fill"></i><span>Go back</span></button>
       <button class="g-btn g-main" data-do="keep">Keep it</button>
     </section>`;
@@ -162,8 +162,8 @@
     });
     const b = $('[data-do=measure]'); if (b) { b.disabled = n > 0; b.textContent = n ? 'Measuring' : 'Measure again'; }
     $('.g-legend p', body).textContent = Host.app
-      ? n ? 'Measuring. This takes 10 seconds.' : measured ? `Measured at ${measured}.${App.state.window ? ` This window needs ${App.state.window.memory} MB more, only while it is open.` : ''}` : 'Measured on 25 December 2026'
-      : n ? 'Example. The real one takes 10 seconds.' : measured ? `Example, measured at ${measured}` : 'Measured on 25 December 2026';
+      ? n ? 'Measuring. This takes 10 seconds.' : measured ? `Measured at ${measured}.${App.state.window ? ` This window needs ${App.state.window.memory} MB more, only while it is open.` : ''}` : 'Measured on 25 and 27 December 2026'
+      : n ? 'Example. The real one takes 10 seconds.' : measured ? `Example, measured at ${measured}` : 'Measured on 25 and 27 December 2026';
   };
   const backPage = () => {
     const list = App.changes(), val = (v, c) => c.color ? `<i style="--c:${v}"></i><span class="sr">${v}</span>` : `<b>${v}</b>`, off = waiting ? 'disabled' : '';

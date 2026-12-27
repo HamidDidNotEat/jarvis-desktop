@@ -30,9 +30,9 @@ sealed class Dock(Bars all, bool side) : Sheet(side ? -1 : 0, side ? 0 : 1)
     /// <summary>A program wants to be seen (Windows would let its button blink).</summary>
     public void Call(nint window) { if (_items.FirstOrDefault(i => i.Windows.Contains(window)) is { Active: false, Calls: false } i) { i.Calls = true; Refresh(); } }
 
-    public void Refresh()
+    public override void Refresh()
     {
-        var m = all.Screen; var work = all.Work; int n = Math.Max(1, _items.Count); double room = side ? work.Height - 90 * all.Unit : m.Width * .86; _small = 1; _small = Math.Min(1, room / (n * U(side ? 54 : 60) + U(20)));
+        if (Sleeps()) return; var m = all.Screen; var work = all.Work; int n = Math.Max(1, _items.Count); double room = side ? work.Height - 90 * all.Unit : m.Width * .86; _small = 1; _small = Math.Min(1, room / (n * U(side ? 54 : 60) + U(20)));
         int w, h, x, y;
         if (side) { x = m.Left; y = m.Top + (int)(all.Style.Bar switch { "strip" => 34 * all.Unit, "corners" => 70 * all.Unit, _ => 0 }); w = (int)(60 * all.Unit); h = work.Bottom - y; for (int i = 0; i < _items.Count; i++) _items[i].Place = Box.At(0, U(10) + i * U(54), w, U(54)); }
         else { w = (int)(n * U(60) + U(20)); h = (int)U(69); x = m.Left + (m.Width - w) / 2; y = work.Bottom - (int)(12 * all.Unit) - h; for (int i = 0; i < _items.Count; i++) _items[i].Place = Box.At(U(10) + i * U(60), (h - U(58)) / 2, U(60), U(58)); }
@@ -72,13 +72,13 @@ sealed class Dock(Bars all, bool side) : Sheet(side ? -1 : 0, side ? 0 : 1)
             all.Ask(Spot(i), true, i.App.Name, [.. lines]); return;
         }
         if (button == 2 || i.Windows.Count == 0) { Start(i); return; }
-        if (i.Active && i.Windows.Count == 1) { ShowWindowAsync(i.Windows[0], 6); return; }                                         // like the Windows taskbar: a click on the app in front puts it away
+        if (all.FlyTo(i.Windows[0])) return; if (i.Active && i.Windows.Count == 1) { ShowWindowAsync(i.Windows[0], 6); return; }                                         // like the Windows taskbar: a click on the app in front puts it away
         nint to = i.Active ? i.Windows[^1] : i.Windows[0]; if (IsIconic(to)) ShowWindowAsync(to, 9); if (!Hidden) SetForegroundWindow(to);   // more than one window: each click takes the next one
     }
     void Start(Item i)
     {
         string target = i.App.Target.Length > 0 ? i.App.Target : i.App.Exe ?? ""; if (Hidden) { Bars.Report("Would start " + target.Length + " letters"); return; }
-        if (!Apps.Start(target)) { Bars.Report("Windows did not start the program of the dock"); return; } if (Response <= 0) return;
+        Apps.Start(target); if (Response <= 0) return;
         i.Hop = 0; if (!_hopping) { _hopping = true; Frames.Add(Jump); Bars.Wake(); }                                                       // one small jump: "I heard you", because some programs need a moment
     }
     bool Jump(double dt) { bool any = false; foreach (var i in _items) if (i.Hop >= 0) { i.Hop += dt; if (i.Hop > .96) i.Hop = -1; else any = true; } Refresh(); if (!any) _hopping = false; return any; }

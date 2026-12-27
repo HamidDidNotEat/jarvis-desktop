@@ -87,7 +87,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         _wasLarge = IsZoomed(_hwnd); if (_wasLarge) ShowWindow(_hwnd, 9); GetWindowRect(_hwnd, out _normal);
         var i = new MONITORINFO { Size = (uint)Marshal.SizeOf<MONITORINFO>() }; GetMonitorInfo(MonitorFromWindow(_hwnd, 2), ref i); double k = GetDpiForWindow(_hwnd) / 96.0;
         int side = GetSystemMetricsForDpi(32, GetDpiForWindow(_hwnd)) + GetSystemMetricsForDpi(92, GetDpiForWindow(_hwnd)), w = (int)(SmallWidth * k) + 2 * side, h = (int)(SmallHeight * k) + side;   // plus the invisible borders
-        SetWindowPos(_hwnd, -1, (i.Monitor.Left + i.Monitor.Right - w) / 2, i.Monitor.Bottom - h - (int)(110 * k), w, h, 0);
+        SetWindowPos(_hwnd, -1, (i.Monitor.Left + i.Monitor.Right - w) / 2, i.Monitor.Bottom - h - (int)(124 * k), w, h, 0);
     }
 
     void Fit() { if (_view == null || !GetClientRect(_hwnd, out var r)) return; _view.IsVisible = !IsIconic(_hwnd); if (r.Width > 0) _view.Bounds = new System.Drawing.Rectangle(0, 0, r.Width, r.Height); }

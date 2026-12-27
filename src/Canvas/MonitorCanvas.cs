@@ -47,7 +47,7 @@ sealed class MonitorCanvas : IDisposable
     public readonly RECT Area; public readonly Camera Camera; public readonly Layout Layout; public readonly nint Hwnd; public readonly double Scale;
     /// <summary>In drawing order: the last one lies on top.</summary>
     public readonly List<Item> Items = [];
-    public Item? Front, Hover, Selected;
+    public Item? Front, Hover, Selected; public (int Left, int Top, int Bottom) Room;
     readonly Plates _plates; readonly Label _label; readonly byte _dim; readonly nint _background;
 
     public MonitorCanvas(string windowClass, RECT area, double scale, Layout layout, List<DesktopWindow> windows, Plates plates, byte dim)
@@ -92,12 +92,12 @@ sealed class MonitorCanvas : IDisposable
 
     (double L, double T, double R, double B) Bounds() => (Items.Min(i => i.Place.X), Items.Min(i => i.Place.Y), Items.Max(i => i.Place.Right), Items.Max(i => i.Place.Bottom));
 
-    /// <summary>Every window fits on the screen, with room for a bar at the top and a dock at the bottom.</summary>
+    /// <summary>Every window fits on the screen, next to the bar and the dock.</summary>
     public (double X, double Y, double Zoom) Overview()
     {
         if (Items.Count == 0) return (Camera.X, Camera.Y, 1);
-        var b = Bounds(); double top = 60 * Scale, bottom = 110 * Scale, w = Area.Width * .86, h = Area.Height - top - bottom, zoom = Math.Clamp(Math.Min(w / (b.R - b.L), h / (b.B - b.T)), Camera.MinZoom, .86);
-        return ((b.L + b.R) / 2, (b.T + b.B) / 2 - ((top - bottom) / 2) / zoom, zoom);
+        var b = Bounds(); double air = 36 * Scale, top = Room.Top + air, bottom = Room.Bottom + air, left = Room.Left, w = (Area.Width - left) * .88, h = Area.Height - top - bottom, zoom = Math.Clamp(Math.Min(w / (b.R - b.L), h / (b.B - b.T)), Camera.MinZoom, .86);
+        return ((b.L + b.R) / 2 - left / 2 / zoom, (b.T + b.B) / 2 - ((top - bottom) / 2) / zoom, zoom);
     }
 
     /// <summary>Nobody can get lost: the middle of the screen never stays further away from the windows than half a screen.</summary>

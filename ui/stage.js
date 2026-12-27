@@ -301,7 +301,7 @@
       }
       for (const s of $$('[data-switch]', el)) s.setAttribute('aria-checked', !!l[s.dataset.switch]);
       const fact = $('.m-fact', el);
-      if (id === 'bar' || id === 'dock') fact.textContent = uses.includes(COST.seelen) ? `${COST.seelen.name}, ${COST.seelen.memory} MB, ${COST.seelen.from}. It draws the bar and the dock.` : 'The Windows taskbar needs nothing extra.';
+      if (id === 'bar' || id === 'dock') fact.textContent = uses.includes(COST.bars) ? `Bar and dock together: ${COST.bars.memory} MB, ${COST.bars.from}. This app draws them itself.` : 'The Windows taskbar needs nothing extra.';
       if (id === 'motion') fact.textContent = calm.matches ? 'Animations are off in your Windows settings, so nothing plays here.' : 'Point at a choice to see how a window flies on the canvas.';
       if (id === 'wallpaper') fact.textContent = l.moving ? `${COST.wallpaper.name}, ${COST.wallpaper.memory} MB and ${COST.wallpaper.card}% of the graphics card, ${COST.wallpaper.from}.` : 'A still picture needs nothing extra.';
     }
@@ -321,14 +321,14 @@
       if (map.hidden) return; measure(); if (!MW) return;
       const l = App.look(), uses = App.cost().parts, mine = Object.keys(App.state.tunes), tone = App.state.tunes.accent, now = still || quick();
       map.classList.toggle('m-quick', now); left.update(l, still); right.update(l, still);
-      const seelen = uses.includes(COST.seelen), cost = s => s ? `<small>${s}</small>` : '', plain = s => `<span>${s}</span>`, MB = COST.seelen.memory + ' MB';
+      const own = uses.includes(COST.bars), cost = s => s ? `<small>${s}</small>` : '', plain = s => `<span>${s}</span>`, MB = COST.bars.memory + ' MB';
       const lines = {
         wallpaper: plain(`${words.wall[l.wall]}, ${words.moving[l.moving].toLowerCase()}`) + cost(l.moving && `${COST.wallpaper.memory} MB, ${COST.wallpaper.card}% of the card`),
         colors: plain(tone && tone !== 'auto' ? tuneOf.accent.options.find(o => o[0] === tone)?.[1] ?? 'As in Windows' : autoName(l)) + plain(`Glass ${words.glass[l.glass].toLowerCase()}`),
-        bar: plain(words.bar[l.bar]) + cost(seelen && l.bar !== 'taskbar' && (l.dock === 'none' ? MB : `Bar and dock, ${MB}`)),
+        bar: plain(words.bar[l.bar]) + cost(own && l.bar !== 'taskbar' && (l.dock === 'none' ? MB : `Bar and dock, ${MB}`)),
         motion: plain(words.motion[l.motion]),
         windows: plain(`${words.corners[l.corners]} corners`) + plain(`${words.titles[l.titles]} title bars`),
-        dock: plain(words.dock[l.dock]) + cost(seelen && l.bar === 'taskbar' && MB)
+        dock: plain(words.dock[l.dock]) + cost(own && l.bar === 'taskbar' && MB)
       };
       for (const p of all) { const changed = KEYS[p.id].some(k => mine.includes(k)); p.label.classList.toggle('mine', changed); p.label.firstChild.innerHTML = `<b>${NAMES[p.id]}</b>${lines[p.id]}${changed ? '<span class="sr">Changed by you</span>' : ''}`; p.w = p.label.offsetWidth; p.h = p.label.offsetHeight; }
       survey(l);

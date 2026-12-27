@@ -13,7 +13,7 @@
     return look;
   };
   const pull = (parts, k) => parts.reduce((a, p) => a + (p[k] || 0), 0);
-  const partsOf = look => { const P = DATA.parts, own = look.id === 'mywindows' && look.bar === 'taskbar' && look.dock === 'none'; return [!(look.bar === 'taskbar' && look.dock === 'none') && P.seelen, !own && P.app, look.moving && P.wallpaper, P.windows].filter(Boolean); };
+  const partsOf = look => { const P = DATA.parts, own = look.id === 'mywindows' && look.bar === 'taskbar' && look.dock === 'none'; return [!(look.bar === 'taskbar' && look.dock === 'none') && P.bars, !own && P.app, look.moving && P.wallpaper, P.windows].filter(Boolean); };
   const sum = parts => ({ memory: pull(parts, 'memory'), cpu: +pull(parts, 'cpu').toFixed(2), card: +pull(parts, 'card').toFixed(1) });
   const App = window.App = {
     /** tells every listener to redraw; used by native.js when Windows answers */

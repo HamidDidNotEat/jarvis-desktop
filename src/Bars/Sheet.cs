@@ -79,12 +79,17 @@ abstract class Sheet : IDisposable
     /// <summary>Distance between it and the edge of the screen, so that it really is gone when it is out.</summary>
     protected virtual int Margin => 0;
 
+    /// <summary>Draws it again with what is true now.</summary>
+    public virtual void Refresh() { }
+    bool _stale;
+    /// <summary>Out of view (behind a game, for example) nothing is drawn. It is made up for when it comes back.</summary>
+    protected bool Sleeps() { bool s = Paper != null && !_wanted && In == 0; if (s) _stale = true; return s; }
     public bool Wanted => _wanted;
     /// <summary>How long a movement takes, about, in seconds. 0 = no movement.</summary>
     public static double Response = .16;
     public void Come(bool wanted)
     {
-        if (_wanted == wanted) return; _wanted = wanted; if (wanted) { ShowWindow(Hwnd, 4); SetWindowPos(Hwnd, -1, 0, 0, 0, 0, 0x13); }
+        if (_wanted == wanted) return; _wanted = wanted; if (wanted) { if (_stale) { _stale = false; Refresh(); } ShowWindow(Hwnd, 4); SetWindowPos(Hwnd, -1, 0, 0, 0, 0, 0x13); }
         if (Response <= 0) { In = wanted ? 1 : 0; _speed = 0; Move(); Arrived(); return; }
         Frames.Add(_step); Bars.Wake();
     }

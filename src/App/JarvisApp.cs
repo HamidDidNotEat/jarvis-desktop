@@ -21,7 +21,7 @@ sealed class JarvisApp : IDisposable
     public JarvisApp(Hub hub, string dataFolder, string windowArguments, bool hidden = false)
     {
         _hub = hub; _tray = new(hub, "Jarvis Desktop"); _windowArguments = windowArguments;
-        _bars = new(new BarsOptions { Folder = dataFolder, Log = Log.Write, StartHelper = a => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, a) { CreateNoWindow = true }), OpenWindow = () => Do("window"), AllWindows = () => Do("canvas"), Hidden = hidden });
+        _bars = new(new BarsOptions { Folder = dataFolder, Log = Log.Write, StartHelper = a => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, a) { CreateNoWindow = true }), OpenWindow = () => Do("window"), AllWindows = () => Do("canvas"), FlyTo = h => _canvas!.IsOpen && _canvas.GoTo(h), Hidden = hidden });
         _canvas = new(new CanvasOptions { Log = t => Log.Write("Canvas: " + t), Hidden = hidden, EachPicture = Frames.Step }); _canvas.Opened += () => _bars.CanvasOpen = true; _canvas.Closed += () => _bars.CanvasOpen = false; Frames.Others = () => _canvas.Flying;
         _desk = new(dataFolder, (from, to) => { Log.Write($"{(Practice ? "Practice" : "Change")}: {from.Id} -> {to.Id}"); Wear(to); }); Wear(_desk.Active);
         hub.OnHotkey = id => { if (id == 1) _canvas.Toggle(); else _canvas.Fly((Direction)(id - 2)); };
@@ -38,7 +38,7 @@ sealed class JarvisApp : IDisposable
     {
         var l = Looks.Of(chosen); double speed = l.Motion switch { "off" => 0, "quick" => .6, _ => 1 };
         _bars.Show(new Style(l.Bar, l.Dock, l.Glass, l.Accent, l.On, l.Tint, .16 * speed));
-        _canvas.Options = _canvas.Options with { AccentBgr = (l.Accent & 0xFF) << 16 | l.Accent & 0xFF00 | l.Accent >> 16, Speed = speed };
+        _canvas.Options = _canvas.Options with { AccentBgr = (l.Accent & 0xFF) << 16 | l.Accent & 0xFF00 | l.Accent >> 16, Speed = speed, Room = _bars.Room };
     }
 
     public void Do(string command)
@@ -50,7 +50,7 @@ sealed class JarvisApp : IDisposable
     {
         if (what is 0x400 or 0x401) { Do("window"); return; }          // click or Enter
         if (what != 0x7B) return;                                      // right click
-        Do(_tray.Menu((1, "Open Jarvis Desktop"), (2, "Show all windows\tCtrl+Alt+J"), (-1, null), (0, Practice ? "Practice mode: nothing on your PC is changed" : "Changes are real"), (-1, null), (3, "Quit")) switch { 1 => "window", 2 => "canvas", 3 => "quit", _ => "background" });
+        Do(_tray.Menu((1, "Open Jarvis Desktop"), (2, "Show all windows\tCtrl+Alt+J"), (-1, null), (0, Practice ? "Practice mode: only the bar and the dock are real" : "Changes are real"), (-1, null), (3, "Quit")) switch { 1 => "window", 2 => "canvas", 3 => "quit", _ => "background" });
     }
 
     void Tick(uint id)

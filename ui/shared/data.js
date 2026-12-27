@@ -1,5 +1,5 @@
 // What the window shows. Everything a design needs to know is here, so that no design invents its own facts.
-// Numbers: measured on 25 December 2026, except where "from" says "goal".
+// Numbers: measured on 25 and 27 December 2026, except where "from" says "goal".
 window.DATA = {
   pc: { memoryGB: 32, screens: [{ name: 'Second screen', note: 'left' }, { name: 'Main screen', note: 'right, main' }] },
   looks: [
@@ -20,8 +20,8 @@ window.DATA = {
   ],
   // The parts that cost something. memory in MB, cpu in %, card = % of the graphics card's full speed
   parts: {
-    seelen: { name: 'Seelen UI', does: 'Bar, dock and launcher', memory: 287, cpu: 0.2, card: 0, from: 'measured in the test VM' },
-    app: { name: 'This app', does: 'Waits in the background', memory: 40, cpu: 0, card: 0, from: 'goal' },
+    bars: { name: 'Bar and dock', does: 'Drawn by this app', memory: 10, cpu: 0.01, card: 0, from: 'measured on this PC' },
+    app: { name: 'This app', does: 'Waits in the background', memory: 6, cpu: 0, card: 0, from: 'measured on this PC' },
     wallpaper: { name: 'Wallpaper Engine', does: 'Your moving wallpaper', memory: 163, cpu: 0.55, card: 5, from: 'measured on this PC' },
     windows: { name: 'Windows itself', does: 'Draws every window', memory: 63, cpu: 0.65, card: 0.2, from: 'measured on this PC' }
   },

@@ -18,6 +18,8 @@ public sealed record CanvasOptions
     public bool Hidden { get; init; }
     /// <summary>Called for every picture during a flight, with the seconds since the last one: so that others can move at the same time.</summary>
     public Action<double>? EachPicture { get; init; }
+    /// <summary>Pixels of the main screen that belong to the bar and the dock. The view of all windows leaves them free.</summary>
+    public (int Left, int Top, int Bottom) Room { get; init; }
 }
 
 /// <summary>The last movement: how many pictures per second, and the longest gap between two of them.</summary>
@@ -62,6 +64,9 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
         screen.Camera.Nudge(d == Direction.Left ? -k : d == Direction.Right ? k : 0, d == Direction.Up ? -k : d == Direction.Down ? k : 0, Math.Max(.12, Flight * .7)); Run();
     }
 
+    /// <summary>The user has chosen a window somewhere else (in the dock): fly to it. False when the view is closed or does not know it.</summary>
+    public bool GoTo(nint window) { var i = _screens.SelectMany(s => s.Items).FirstOrDefault(i => i.Window.Handle == window); if (i == null) return false; Leave(i); return true; }
+
     public void Close(bool animated) { if (!IsOpen) return; if (animated) Leave(null); else CloseNow(); }
 
     bool Open()
@@ -77,7 +82,7 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
             {
                 var i = new MONITORINFOEX { Size = 104 }; GetMonitorInfo(m, ref i); GetDpiForMonitor(m, 0, out uint dpi, out _);
                 if (!_layouts.TryGetValue(i.Device, out var layout)) _layouts[i.Device] = layout = new();
-                _screens.Add(new(Class, i.Monitor, dpi / 96.0, layout, windows.Where(w => w.Monitor == m).ToList(), _plates, dim));
+                _screens.Add(new(Class, i.Monitor, dpi / 96.0, layout, windows.Where(w => w.Monitor == m).ToList(), _plates, dim) { Room = (i.Flags & 1) != 0 ? Options.Room : default });
             }
             foreach (var s in _screens)
             {

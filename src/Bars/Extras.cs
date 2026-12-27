@@ -5,7 +5,7 @@ namespace JarvisDesktop.Bars;
 /// <summary>Two nearly invisible lines of pixels at the edge of the screen. The mouse there calls the dock back.</summary>
 sealed class Edge(Action touched) : Sheet(0, 1)
 {
-    public void At(RECT r) => Show(r);
+    public void At(RECT r) { if (Paper == null || !r.Equals(Place)) Show(r); }
     protected override void Paint(Paper p) => p.Fill(Box.At(0, 0, p.Width, p.Height), 0, 0x02000000);
     protected override void MouseAt(int x, int y) => touched();
 }

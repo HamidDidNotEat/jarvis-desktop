@@ -13,6 +13,8 @@ public sealed record BarsOptions
     /// <summary>Starts a second run of this program with these arguments ("--icons ..."). It has to call Bars.Helper.</summary>
     public required Func<string, Process?> StartHelper { get; init; }
     public Action OpenWindow { get; init; } = () => { }; public Action AllWindows { get; init; } = () => { }; public Action<string> Log { get; init; } = _ => { };
+    /// <summary>Asked first when an app in the dock is clicked: when the view of all windows is open, it flies there itself.</summary>
+    public Func<nint, bool> FlyTo { get; init; } = _ => false;
     /// <summary>For tests: only the windows of these programs count.</summary>
     public Func<uint, bool>? Only { get; init; }
     /// <summary>For tests: everything is drawn and works, but nobody sees it and nothing is started.</summary>
@@ -28,11 +30,11 @@ public sealed class Bars : IDisposable
 {
     delegate void Event(nint hook, uint what, nint h, int thing, int child, uint thread, uint time);
     [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(nint h); [DllImport("user32.dll")] static extern bool DeregisterShellHookWindow(nint h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
-    [DllImport("user32.dll")] static extern nint SetWinEventHook(uint from, uint to, nint module, Event e, uint process, uint thread, uint flags); [DllImport("user32.dll")] static extern bool UnhookWinEvent(nint hook); [DllImport("user32.dll")] static extern bool IsZoomed(nint h);
+    [DllImport("user32.dll")] static extern nint SetWinEventHook(uint from, uint to, nint module, Event e, uint process, uint thread, uint flags); [DllImport("user32.dll")] static extern bool UnhookWinEvent(nint hook); [DllImport("user32.dll")] static extern bool IsZoomed(nint h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindow(string cls, string? title);
     const string Class = "JarvisDesktop.Bars"; const uint Run = 0x8001, Jobs = 0x8002; const nuint TickTimer = 1, LookTimer = 2, FollowTimer = 3, ScreenTimer = 4, TagTimer = 5, GlassTimer = 6;
     static Bars? _one; static readonly WndProc Proc = Dispatch; static readonly ConcurrentQueue<Action> Queue = new(); static readonly uint ShellMessage = RegisterWindowMessage("SHELLHOOK");
 
-    readonly BarsOptions _o; readonly nint _hwnd; readonly Event _event; readonly List<nint> _hooks = []; nint _moves; uint _movesOf; Bar? _bar; Dock? _dock; Edge? _edge; Tag? _tagUp, _tagDown; Menu? _menuUp, _menuDown; Style? _style; bool _called, _canvas, _present; long _soon = long.MaxValue; (string Text, POINT At)? _later; nint _monitor;
+    readonly BarsOptions _o; readonly nint _hwnd; readonly Event _event; readonly List<nint> _hooks = []; nint _moves, _trayMoves; uint _movesOf; Bar? _bar; Dock? _dock; Edge? _edge; Tag? _tagUp, _tagDown; Menu? _menuUp, _menuDown; Style? _style; bool _called, _canvas, _present; long _soon = long.MaxValue; (string Text, POINT At)? _later; nint _monitor;
 
     internal Style Style => _style!; internal Glass? Glass { get; private set; } internal IconStore Icons { get; } internal RECT Screen { get; private set; } internal RECT Work { get; private set; }
     /// <summary>One unit of the design in pixels: the look was measured on a screen that is 1920 wide.</summary>
@@ -49,7 +51,7 @@ public sealed class Bars : IDisposable
     internal static void Wake() { if (_one is { } b) PostMessage(b._hwnd, Run, 0, 0); }
     internal static void OnMain(Action job) { Queue.Enqueue(job); if (_one is { } b) PostMessage(b._hwnd, Jobs, 0, 0); }
     internal static void Report(string text) => _one?._o.Log("Bar: " + text);
-    internal void OpenWindow() => _o.OpenWindow(); internal void AllWindows() => _o.AllWindows();
+    internal void OpenWindow() => _o.OpenWindow(); internal void AllWindows() => _o.AllWindows(); internal bool FlyTo(nint window) => _o.FlyTo(window);
     /// <summary>The view of all windows is open: then nothing covers the dock.</summary>
     public bool CanvasOpen { set { if (_canvas == value) return; _canvas = value; if (_style != null) Look(); } }
 
@@ -63,15 +65,19 @@ public sealed class Bars : IDisposable
         Build();
     }
 
+    /// <summary>Pixels at the edges of the main screen that bar and dock need.</summary>
+    public (int Left, int Top, int Bottom) Room => (_dock != null && _style!.Dock == "side" ? _dock.Place.Right - Screen.Left : 0, _bar == null ? 0 : _bar.Sheets.Max(s => s.Place.Bottom) - Screen.Top, _dock != null && _style!.Dock != "side" ? Screen.Bottom - _dock.Place.Top : 0);
+
     void Build()
     {
         Clear(); if (_style is not { Empty: false } style) { _style = null; Ink.Close(); GC.Collect(); return; }
         try
         {
             Measure(); if (style.Glass) Glass = Glass.Take(); RegisterShellHookWindow(_hwnd); foreach (var (from, to) in new[] { (3u, 3u), (0xAu, 0xBu), (0x16u, 0x17u) }) _hooks.Add(SetWinEventHook(from, to, 0, _event, 0, 0, 2));
+            if (style.Dock == "float" && FindWindow("Shell_TrayWnd", null) is var tray && tray != 0) { uint thread = GetWindowThreadProcessId(tray, out uint pid); _trayMoves = SetWinEventHook(0x800B, 0x800B, 0, _event, pid, thread, 2); }
             if (style.Dock != "none") { _dock = new(this, style.Dock == "side"); _dock.Pins(Apps.Pinned()); _edge = new(() => { if (_dock is { Wanted: false }) { _called = true; Look(); } }); }
             if (style.Bar != "taskbar") { _bar = new(this); SetTimer(_hwnd, TickTimer, _bar.Tick(), 0); }
-            Look(); if (_dock != null) { var p = _dock.Place; var s = Screen; _edge!.At(style.Dock == "side" ? new() { Left = s.Left, Top = p.Top, Right = s.Left + 2, Bottom = p.Bottom } : new() { Left = p.Left, Top = s.Bottom - 2, Right = p.Right, Bottom = s.Bottom }); }
+            Look();
         }
         catch (Exception e) { Report("could not be shown: " + e); Clear(); _style = null; }
     }
@@ -81,7 +87,7 @@ public sealed class Bars : IDisposable
     }
     void Clear()
     {
-        foreach (nuint t in new[] { TickTimer, LookTimer, FollowTimer, TagTimer, GlassTimer }) KillTimer(_hwnd, t); _soon = long.MaxValue; DeregisterShellHookWindow(_hwnd); foreach (nint h in _hooks) UnhookWinEvent(h); _hooks.Clear(); if (_moves != 0) UnhookWinEvent(_moves); _moves = 0; _movesOf = 0;
+        foreach (nuint t in new[] { TickTimer, LookTimer, FollowTimer, TagTimer, GlassTimer }) KillTimer(_hwnd, t); _soon = long.MaxValue; DeregisterShellHookWindow(_hwnd); foreach (nint h in _hooks) UnhookWinEvent(h); _hooks.Clear(); if (_moves != 0) UnhookWinEvent(_moves); if (_trayMoves != 0) UnhookWinEvent(_trayMoves); _moves = _trayMoves = 0; _movesOf = 0;
         _bar?.Dispose(); _dock?.Dispose(); _edge?.Dispose(); _tagUp?.Dispose(); _tagDown?.Dispose(); _menuUp?.Dispose(); _menuDown?.Dispose(); (_bar, _dock, _edge, _tagUp, _tagDown, _menuUp, _menuDown, Glass, _called) = (null, null, null, null, null, null, null, null, false); Icons.Clear();
     }
 
@@ -93,8 +99,10 @@ public sealed class Bars : IDisposable
         bool large = first is { Minimized: false } && first.Monitor == _monitor && IsZoomed(front);                 // a maximized window needs the upper edge for its own title bar
         _bar?.Come(!full && (_canvas || _present || !large)); _bar?.Title(first?.Title ?? "");
         if (_dock == null) return; _dock.Update(windows, front); if (_called && !Near()) _called = false; if (_called) Soon(300); var d = _dock.Place;
-        bool covered = windows.Any(w => !w.Minimized && w.Place.Left < d.Right && w.Place.Right > d.Left && w.Place.Top < d.Bottom && w.Place.Bottom > d.Top); _dock.Come(!full && (_canvas || _present || !covered || _called || _dock.MouseInside || _menuUp?.IsOpen == true)); _edge?.Come(!full);
+        bool covered = windows.Any(w => !w.Minimized && w.Place.Left < d.Right && w.Place.Right > d.Left && w.Place.Top < d.Bottom && w.Place.Bottom > d.Top); _dock.Come(!full && (_canvas || _present || !Taskbar() && (!covered || _called || _dock.MouseInside || _menuUp?.IsOpen == true))); if (_edge == null) return; var s = Screen; _edge.At(_style.Dock == "side" ? new() { Left = s.Left, Top = d.Top, Right = s.Left + 2, Bottom = d.Bottom } : new() { Left = d.Left, Top = s.Bottom - 2, Right = d.Right, Bottom = s.Bottom }); _edge.Come(!full);
     }
+    /// <summary>The Windows taskbar hides itself on this PC and has just come up (Win key, or the mouse at the lower edge): two docks at once are one too many.</summary>
+    bool Taskbar() => _trayMoves != 0 && Work.Bottom == Screen.Bottom && FindWindow("Shell_TrayWnd", null) is var t && t != 0 && IsWindowVisible(t) && GetWindowRect(t, out var r) && r.Top > Screen.Top + 100 && r.Top < Screen.Bottom - 12;
     /// <summary>The mouse is on the dock or between the dock and the edge of the screen.</summary>
     bool Near() { GetCursorPos(out var p); var d = _dock!.Place; int more = (int)(20 * Unit); return p.X >= Math.Min(d.Left, _style!.Dock == "side" ? Screen.Left : d.Left) - more && p.X < d.Right + more && p.Y >= d.Top - more && p.Y < Math.Max(d.Bottom, Screen.Bottom) + more; }
 
@@ -113,7 +121,7 @@ public sealed class Bars : IDisposable
     void Happened(nint hook, uint what, nint h, int thing, int child, uint thread, uint time)
     {
         if (thing != 0 || child != 0) return;
-        switch (what) { case 0x800B: if (h == GetForegroundWindow()) Soon(130); break; case 0xA: SetTimer(_hwnd, FollowTimer, 110, 0); break; case 0xB: KillTimer(_hwnd, FollowTimer); Soon(20); break; default: Soon(40); break; }
+        switch (what) { case 0x800B: if (hook == _trayMoves) { if (ClassOf(h) == "Shell_TrayWnd") Soon(60); } else if (h == GetForegroundWindow()) Soon(130); break; case 0xA: SetTimer(_hwnd, FollowTimer, 110, 0); break; case 0xB: KillTimer(_hwnd, FollowTimer); Soon(20); break; default: Soon(40); break; }
     }
     /// <summary>Looks again after this time, or earlier when that is already planned.</summary>
     internal void Soon(uint ms) { long at = Environment.TickCount64 + ms; if (at >= _soon) return; _soon = at; SetTimer(_hwnd, LookTimer, ms, 0); }

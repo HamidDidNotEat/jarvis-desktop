@@ -5,6 +5,8 @@ using JarvisDesktop.Canvas;
 
 // bars-demo --behave canvas-demo.exe       does the dock follow windows, does everything step aside and come back. Nothing is seen on the screen
 // bars-demo --visible dir [--cover canvas-demo.exe]    12 seconds on the real screen. Stops when somebody uses the PC. Only bar and dock are photographed
+// bars-demo --together file.bmp --windows canvas-demo.exe   everything on one picture: wallpaper, all windows, bar, dock
+// bars-demo --all-icons file.bmp           the whole icon family on one picture
 // bars-demo --cycle          the same things again and again: the memory must not grow
 // bars-demo --facts          what the bar and the dock know about this PC. Only numbers and lengths, no names
 // bars-demo --picture dir --look "island float" [--wall file.bmp] [--colors "accent on tint"]   bar and dock on a wallpaper, nothing is seen on the screen
@@ -20,6 +22,9 @@ static class Program
         if (a.Contains("--weigh")) return Weigh();
         if (a.Contains("--music")) return Music();
         if (a.Contains("--cycle")) return Cycle();
+        if (Opt("all-icons") is { } sheet) { var names = Icons.All.Keys.ToList(); using var p = new Paper(13 * 74, (names.Count + 12) / 13 * 74); p.Draw(d => { d.Fill(Box.At(0, 0, p.Width, p.Height), 0, 0xFF1E3712); for (int i = 0; i < names.Count; i++) d.Icon(names[i], i % 13 * 74 + 13, i / 13 * 74 + 13, 48, 0xFFF1F3F0); }); Bmp.Save(p, sheet); Console.WriteLine(string.Join(" ", names)); return 0; }
+        if (a.Contains("--starts")) return Starts();
+        if (Opt("together") is { } one) return Together.Run(one, Opt("look") ?? "island float", Opt("colors") ?? "9DBD94 10200C 182C0F", Opt("windows")!);
         if (Opt("behave") is { } windows) return Behave.Run(windows);
         if (Opt("visible") is { } shots) return Visible.Run(shots, Opt("look") ?? "island float", Opt("colors") ?? "9DBD94 10200C 182C0F", Opt("cover"));
         if (a.Contains("--time")) { var t = Stopwatch.StartNew(); void Lap(string what) { Console.WriteLine($"{t.ElapsedMilliseconds,6} ms  {what}"); t.Restart(); } Ready(); Lap("drawing"); Ink.Measure("17:32", new("Segoe UI Variable Display", 700, 28)); Lap("first text"); Glass.Take(); Lap("glass"); Apps.Pinned(); Lap("pinned apps"); var n = new Net(() => { }); Lap("network"); var d = new Desktops(() => { }); Lap("desktops"); var s = new Sound(() => { }); Lap("sound"); var m = new Media(() => { }); Lap("music"); Paper p; (p = new Paper(900, 60)).Draw(x => { foreach (string i in Icons.All.Keys) x.Icon(i, 5, 5, 25, 0xFFFFFFFF); }); Lap("all icons drawn"); return 0; }
@@ -45,6 +50,16 @@ static class Program
         Who("before pictures"); var dots = new byte[48 * 48 * 4]; Round("picture shown", () => { using var p = new Paper(900, 60); using var q = new Picture(dots, 48, 48); p.Draw(d => d.Show(q, Box.At(3, 3, 48, 48))); }); Who("after"); Round("picture as brush", () => { using var p = new Paper(900, 60); using var q = new Picture(dots, 48, 48); p.Draw(d => d.Fill(Box.At(3, 3, 400, 48), 20, q, Box.At(0, 0, 500, 60))); }); Who("after");
         Sheet.Hidden = true; Round("window", () => { using var e = new Edge(() => { }); e.At(new() { Right = 400, Bottom = 2 }); }); Who("after");
         using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Hidden = true, Log = Console.WriteLine }); Who("bars made"); var on = Show.Style("island float", "9DBD94 10200C 182C0F"); Round("bar and dock", () => { bars.Show(on); Show.Pump(500); bars.Show(on with { Bar = "taskbar", Dock = "none" }); }); return 0;
+    }
+    /// <summary>Builds the bar 60 times from zero and checks at random moments that nothing on it is missing.</summary>
+    static int Starts()
+    {
+        int wrong = 0; var r = new Random(); using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Hidden = true, Only = _ => false, Log = t => { wrong++; Console.WriteLine(t); } }); string[] looks = ["island none", "corners none", "strip none solid"];
+        for (int n = 0; n < 60; n++)
+        {
+            bars.Show(Show.Style(looks[n % 3], "9DBD94 10200C 182C0F")); for (int i = 0; i < 4; i++) { Show.Pump(r.Next(60)); foreach (var s in bars.Sheets.OfType<Strip>()) foreach (string m in s.Missing()) { wrong++; Console.WriteLine($"start {n}, look {looks[n % 3]}, moment {i}: {m}"); if (wrong < 3) Bmp.Save(s.Paper!, Path.Combine(Path.GetTempPath(), "jarvis-bars-test", $"missing-{Environment.ProcessId}-{wrong}.bmp")); } }
+        }
+        Console.WriteLine($"60 starts, {wrong} times something was missing"); return wrong;
     }
     static int Weigh()
     {
@@ -112,6 +127,7 @@ static class Behave
         try
         {
             bars.Show(Show.Style("island float", "9DBD94 10200C 182C0F")); Show.Pump(500); var (bar, dock) = bars.Pieces; int pins = dock!.Count; Check("bar and dock are in view", dock.In == 1 && bar!.Sheets.All(s => s.In == 1)); Check($"{pins} pinned apps, none of them open", pins > 0 && dock.Open == 0);
+            var holes = new Dictionary<string, int>(); for (int i = 0; i < 300; i++) { foreach (var x in bar!.Sheets.Cast<Strip>()) { x.Refresh(); foreach (string h in x.Missing()) holes[h] = holes.GetValueOrDefault(h) + 1; } if (i % 10 == 0) Show.Pump(15); } Check("300 times drawn, every part can be seen" + string.Concat(holes.Select(h => $"; missing {h.Value} times: {h.Key}")), holes.Count == 0);
             var one = Window(1, 200, 200, 900, 600); made.Add(one.P); Look(); Check("a new window: one more app in the dock", dock.Count == pins + 1 && dock.Open == 1); Check("it does not touch the dock: the dock stays", dock.In == 1);
             var two = Window(2, 300, 250, 900, 600); made.Add(two.P); Look(); Check("a second window of the same program: no new icon", dock.Count == pins + 1 && dock.Open == 1);
             Native.SetWindowPos(one.H, 0, 700, 700, 1200, 740, 0x14); Look(); Check("a window covers the dock: the dock goes away", dock.In == 0); Check("the bar stays", bar!.Sheets.All(s => s.In == 1));
@@ -155,5 +171,24 @@ static class Visible
         }
         if (dock != null) for (int i = 0; i < 2 && !Somebody(); i++) { steps.Clear(); Frames.Add(watch); bars.Present = i == 1; Show.Pump(700); gaps = steps.Zip(steps.Skip(1), (a, b) => b.T - a.T).ToList(); if (gaps.Count > 3) Console.WriteLine($"{(i == 0 ? "going out" : "coming in")}: {steps.Count} pictures in {steps[^1].T - steps[0].T:0} ms, longest gap {gaps.Max():0.0} ms, middle {gaps.Order().ElementAt(gaps.Count / 2):0.0} ms"); }
         for (int i = 0; i < 25 && !Somebody(); i++) Show.Pump(100); State("end"); return 0;
+    }
+}
+
+/// <summary>One picture of everything together: wallpaper, the view of all windows, bar and dock. Nothing is seen on the screen.</summary>
+static class Together
+{
+    [DllImport("user32.dll")] static extern bool PrintWindow(nint h, nint dc, uint how); [DllImport("gdi32.dll")] static extern bool BitBlt(nint d, int x, int y, int w, int h, nint s, int sx, int sy, uint r); [DllImport("msimg32.dll")] static extern bool AlphaBlend(nint d, int x, int y, int w, int h, nint s, int sx, int sy, int sw, int sh, uint f);
+    public static int Run(string file, string look, string colors, string exe)
+    {
+        var ids = new HashSet<uint>(); var made = new List<Process>(); var view = new CanvasView(new CanvasOptions { Hidden = true, Only = ids.Contains, Log = Console.WriteLine }); using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Hidden = true, Only = ids.Contains, Log = Console.WriteLine });
+        try
+        {
+            int n = 0; foreach (var (x, y, w, h) in new[] { (300, 160, 1300, 860), (900, 300, 1100, 700), (120, 90, 1700, 1100), (700, 420, 820, 560), (200, 200, 1500, 900) }) { var p = Process.Start(new ProcessStartInfo(exe, $"--window {++n} {x} {y} {w} {h} --cloaked") { RedirectStandardOutput = true, RedirectStandardInput = true, CreateNoWindow = true })!; p.StandardOutput.ReadLine(); ids.Add((uint)p.Id); made.Add(p); }
+            view.Opened += () => bars.CanvasOpen = true; bars.Show(Show.Style(look, colors)); Show.Pump(900); view.Options = view.Options with { Room = bars.Room }; view.Toggle(); Show.Pump(500); var s = bars.Screen; using var all = new Paper(s.Width, s.Height); nint main = 0;
+            Native.EnumWindows((h, _) => { Native.GetWindowThreadProcessId(h, out uint pid); if (pid == Environment.ProcessId && Native.ClassOf(h) == "JarvisDesktop.Canvas" && Native.GetWindowRect(h, out var r) && r.Left == s.Left) main = h; return true; }, 0); PrintWindow(main, all.Dc, 2);
+            foreach (var x in bars.Sheets) if (x.Paper is { } p && x.In > .5) AlphaBlend(all.Dc, x.Place.Left - s.Left, x.Place.Top - s.Top, p.Width, p.Height, p.Dc, 0, 0, p.Width, p.Height, 0x01FF0000); Bmp.Save(all, file); Console.WriteLine($"room {bars.Room}, {view.Stats.Windows} windows, missing on the bar: " + string.Join(", ", bars.Sheets.OfType<Strip>().SelectMany(x => x.Missing())));
+        }
+        finally { view.Dispose(); foreach (var p in made) { try { p.Kill(); } catch (InvalidOperationException) { } } }
+        return 0;
     }
 }
