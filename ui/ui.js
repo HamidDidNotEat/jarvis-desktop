@@ -254,6 +254,7 @@
   /* ---------- search: looks, parts and every single choice ---------- */
   const index = () => [
     ...App.looks.map(l => ({ icon: 'monitor', name: l.name, line: l.line, page: 'looks', row: l.id })),
+    ...DATA.looks[0].variants.map(v => ({ icon: 'monitor', name: v.name, line: 'Look: Monolith', page: 'looks', row: 'monolith', f: 'variant-' + v.id })),
     ...PAGES.filter(p => p && p.id !== 'looks').map(p => ({ icon: p.icon, name: p.name, line: p.line, page: p.id, row: { canvas: 'open', performance: 'kinds', back: 'all', app: 'real' }[p.id] })),
     ...App.tunes.filter(t => t.name !== Stage.NAMES[t.part]).map(t => ({ icon: t.icon, name: t.name, line: t.line, page: t.part, key: t.key })),
     ...App.tunes.flatMap(t => (t.options ?? []).filter(o => o[0] !== 'auto').map(([value, name]) => ({ icon: t.icon, name, line: t.name, page: t.part, key: t.key, value }))),

@@ -22,9 +22,9 @@ public static class ChangeRun
         var wanted = Catalogue.Wanted(Looks.Of(order.Look), order.Alive, w => FileOf(w, order.Walls)); bool first = engine.Originals.Count == 0; var icons = Path.Combine(folder, "icons.json");
         if (order.Dry) { store.Write("answer.json", new Answer(0, [], [.. engine.Plan(wanted).Where(c => Catalogue.Of(c.Wanted.Id)?.Follows == null).Select(c => LineOf(c.Now, c.Wanted))])); return 0; }
         if (first && wanted.Count > 0) Snapshot(store, engine);
-        if (order.Strip && !File.Exists(icons)) store.Write("icons.json", new Icons(Screens(), IconPlaces.Read()));
+        bool desktop = Live.Os is WindowsItself; if (desktop && order.Strip && !File.Exists(icons)) store.Write("icons.json", new Icons(Screens(), IconPlaces.Read()));
         var done = engine.Reach(wanted);
-        if (!order.Strip && File.Exists(icons)) { Thread.Sleep(600); if (store.Read<Icons>("icons.json") is { } was && was.Screens == Screens()) IconPlaces.Put(was.List); File.Delete(icons); }
+        if (desktop && !order.Strip && File.Exists(icons)) { Thread.Sleep(600); if (store.Read<Icons>("icons.json") is { } was && was.Screens == Screens()) IconPlaces.Put(was.List); File.Delete(icons); }
         store.Write("answer.json", new Answer(done.Done.Count, [.. done.Refused.Select(id => Catalogue.Of(id)?.Label ?? id).Distinct()], Changed(engine))); return done.Refused.Count == 0 ? 0 : 1;
     }
     sealed record Icons(string Screens, List<IconPlace> List);

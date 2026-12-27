@@ -123,7 +123,7 @@ public sealed class Bars : IDisposable
     void Look()
     {
         KillTimer(_hwnd, LookTimer); _soon = long.MaxValue; if (_style == null || _stages.Count == 0) return;
-        nint front = GetForegroundWindow(), home = front == 0 ? 0 : MonitorFromWindow(front, 0); var windows = WindowList.Read(_o.Only); Follow(front);
+        nint front = GetForegroundWindow(); if (_o.Only is { } only) { GetWindowThreadProcessId(front, out uint pid); if (!only(pid)) front = 0; } nint home = front == 0 ? 0 : MonitorFromWindow(front, 0); var windows = WindowList.Read(_o.Only); Follow(front);
         foreach (var s in _stages)
         {
             var top = windows.FirstOrDefault(w => !w.Minimized && w.Monitor == s.Monitor); s.Full = home == s.Monitor && FullScreen(s, front) || top != null && FullScreen(s, top.Handle);

@@ -138,7 +138,7 @@ sealed class JarvisApp : IDisposable
     /// <summary>From practice to real changes, or back. Back means: everything in Windows returns, only our own parts stay.</summary>
     void SetReal(bool real, bool now)
     {
-        if (real == _switches.Real) return; if (!real) { _bars.Show(new Style("taskbar", "none", false, 0, 0, 0, 0)); _changer.Ask(new(Chosen.MyWindows, true, false, false, _walls), a => { _changes = a?.List ?? []; _refused = a?.Refused ?? []; Dress(Looks.Of(_desk.Active)); Facts("changed"); }); }
+        if (real == _switches.Real) return; if (real && _hidden && Live.Os is WindowsItself) { Log.Write("A test asked for real changes and was refused"); return; } if (!real) { _bars.Show(new Style("taskbar", "none", false, 0, 0, 0, 0)); _changer.Ask(new(Chosen.MyWindows, true, false, false, _walls), a => { _changes = a?.List ?? []; _refused = a?.Refused ?? []; Dress(Looks.Of(_desk.Active)); Facts("changed"); }); }
         _switches = _switches with { Real = real }; _store.Switches = _switches; Log.Write(real ? "From now on the changes are real" : "Practice mode"); if (real && now) Wear(_desk.Active);
     }
     void Key(string name, string keys)

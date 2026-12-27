@@ -119,7 +119,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
     public void Close()
     {
         if (_hwnd == 0) return;
-        var h = _hwnd; _hwnd = 0; _small = false; try { _view?.Close(); } catch (Exception e) { Log.Write("Closing: " + e.Message); }
-        _view = null; DestroyWindow(h); DeleteObject(_ground); _open = null; OnClosed?.Invoke();
+        var h = _hwnd; var view = _view; (_hwnd, _view, _small) = (0, null, false); try { view?.Close(); } catch (Exception e) { Log.Write("Closing: " + e.Message); }
+        DestroyWindow(h); DeleteObject(_ground); _open = null; OnClosed?.Invoke();
     }
 }

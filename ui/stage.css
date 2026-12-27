@@ -94,7 +94,7 @@
 /* by keyboard the camera is simply there */
 .m-quick :is(.m-panel, .m-label, .m-whole, .m-hint, .m-place, .m-wires g, .m-knob, .m-knob i) { transition-duration: 0s; transition-delay: 0s; }
 @container win (width < 1080px) { .m-panel { --s: 12px; padding: 16px; } .m-add > span { width: 92px; height: 52px; } .m-tones { grid-template-columns: 140px 140px; } }
-@container win (height < 700px) { .m-group + .m-group { margin-top: 16px; } .m-group > p { margin-bottom: 8px; } .m-fact { margin-top: 8px; } }
+@container win (height < 700px) { .m-group + .m-group { margin-top: 16px; } .m-group > p { margin-bottom: 8px; } .m-fact { margin-top: 8px; } .m-opts.m-walls { row-gap: 8px; } .m-walls .m-name { margin-top: 4px; } [data-panel="wallpaper"] { padding: 12px 16px; } [data-panel="wallpaper"] .m-group > p { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .m-drift .m-screen:first-child .walls { animation: none; }
   .m-panel.open { transition: opacity 120ms ease; } .m-knob i { transition: none; }

@@ -20,6 +20,9 @@ static class Program
     static int Main(string[] args)
     {
         string? Folder(string name) { int i = Array.IndexOf(args, "--" + name); return i >= 0 && i + 1 < args.Length ? Path.GetFullPath(args[i + 1]) : null; }
+#if DEBUG
+        _ = Pretend.Enter();
+#endif
         string data = Folder("data") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis Desktop");
         switch (args.FirstOrDefault())
         {

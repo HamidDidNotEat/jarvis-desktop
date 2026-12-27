@@ -1,5 +1,6 @@
 // Uses the window like a person: real mouse and key events through a browser, not scripted function calls.
 //   node tests/hands.mjs            needs the test browser on port 9333 (Edge or Chrome with --headless=new --remote-debugging-port=9333)
+//   node tests/hands.mjs --clicks    only the clicks and keys;   --sizes: only the check of all sizes. one after the other, a second page in the same browser slows the first one down
 //   node tests/hands.mjs out.png    also saves a picture when something is wrong
 import { pathToFileURL, fileURLToPath } from 'node:url'; import { writeFileSync } from 'node:fs';
 const page = pathToFileURL(fileURLToPath(new URL('../index.html', import.meta.url))).href, base = 'http://127.0.0.1:9333', sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -36,6 +37,8 @@ const open = async (query = '', w = 1600, h = 1000) => {
 await send('Page.enable'); await send('Runtime.enable'); await send('Page.bringToFront'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `{const f=window.requestAnimationFrame.bind(window);window.frames_=0;window.requestAnimationFrame=c=>{window.frames_++;return f(c)}}` });
 
+const part = process.argv.includes('--sizes') ? 'sizes' : process.argv.includes('--clicks') ? 'clicks' : '';
+if (part !== 'sizes') {
 await open(); step('both ways to every part');
 const THING = { colors: ['.m-screen:nth-child(2) .logo i:nth-child(3)'], bar: ['.m-screen:nth-child(2) .bar', .3, .5], dock: ['.m-screen:nth-child(2) .dock', .2, .5], windows: ['.m-screen:nth-child(2) .term', .5, .9], motion: ['.m-screen:nth-child(1) .model', .3, .5], wallpaper: ['.m-screen:nth-child(1)', .25, .85] };
 for (const part of Object.keys(THING)) { await click(`[data-page=${part}]`); await camera(part, 'by name'); await expect(`the choices for "${part}" are there`, `(()=>{const p=document.querySelector('[data-panel=${part}]');return!p.inert&&getComputedStyle(p).visibility==='visible'})()`, v => v === true); }
@@ -86,6 +89,16 @@ await click('[data-page=bar]'); await settled(); await click('.g-chip:has([data-
 await click('.g-use [data-do=use]'); await expect('the button waits', `document.querySelector('.g-use [data-do=use]')?.disabled`, v => v === true); await expect('then the question comes', SELF, v => v?.includes('data-do="keep"')); await sleep(500); await click('.g-keep [data-do=keep]'); await expect('and the window opens again', `[document.querySelector('#appwin').classList.contains('folded'),document.querySelector('.g-use').textContent.includes('is in use now')]`, v => !v[0] && v[1]);
 await click('[data-page=back]'); await click('[data-do=all]'); await expect('put back', `document.querySelector('.g-row h2')?.textContent`, v => v === 'Nothing to put back.');
 
+step('this app: switches, a new hotkey, a look of my own, the question before the first real change');
+await open('?app=1'); await click('[data-page=app]'); await click('[data-app=autostart]'); await expect('start with Windows is on', `[App.state.app.autostart,document.querySelector('[data-app=autostart]').getAttribute('aria-checked')]`, v => v[0] === true && v[1] === 'true');
+await click('[data-key-for=launcher]'); await expect('it waits for keys', `document.querySelector('.g-press')?.textContent`, v => !!v); await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, modifiers: 3 }); await expect('the new hotkey', `App.state.app.launcherKey+'|'+[...document.querySelectorAll('[data-row=key-launcher] kbd')].map(k=>k.textContent).join()`, v => v === 'Ctrl+Alt+K|Ctrl,Alt,K');
+await click('[data-key-for=canvas]'); await press('Escape'); await expect('Esc keeps the old keys', `[App.state.app.canvasKey,document.querySelector('.g-press')]`, v => v[0] === 'Ctrl+Alt+J' && v[1] === null);
+await click('[data-page=wallpaper]'); await settled(); await click('[data-opt="wall:city"] .m-pic'); await expect('a picture brings its colors', `[App.look().wall,App.look().accent,getComputedStyle(document.querySelector('#appwin')).getPropertyValue('--accent').trim()]`, v => v[0] === 'city' && v[1] === '#a0baf4'); await click('[data-page=bar]'); await settled(); await click('[data-switch=screens]'); await click('[data-page=looks]'); await click('.g-hero [data-do=save]'); await expect('it asks for a name', `document.activeElement.matches('.g-box input')`, v => v === true); await type('Evening'); await press('Enter');
+await expect('my own look is there and chosen', `[App.look().name,App.look().screens,App.look().wall,document.querySelector('.g-hero h2').textContent,document.querySelectorAll('.g-set-l .g-chip').length]`, v => v[0] === 'Evening' && v[1] === false && v[2] === 'city' && v[3] === 'Evening' && v[4] === 6); await click('.g-hero [data-do=drop]'); await click('.g-ask [data-ask="1"]'); await expect('deleted again', `App.looks.some(l=>l.name==='Evening')`, v => v === false);
+await js(`App.plan=()=>setTimeout(()=>{App.state.plan=[{label:'Accent color',was:'a',now:'b<i>'}];App.emit('plan')},80);window.used=[];App.apply=r=>used.push(r===true)`); await click('.g-hero [data-do=use]'); await expect('the question with the list', `[document.querySelector('.g-ask').classList.contains('open'),document.querySelector('.g-plan li b')?.textContent,document.querySelector('.g-plan i')]`, v => v[0] && v[1] === 'Accent color' && v[2] === null); await press('Escape'); await expect('Esc: nothing happens', `[used.length,document.querySelector('.g-ask').classList.contains('open')]`, v => v[0] === 0 && !v[1]);
+await click('.g-hero [data-do=use]'); await click('.g-ask .g-main'); await expect('yes: for real', `used.join()`, v => v === 'true');
+}
+if (part !== 'clicks') {
 step('every label, in all looks with all bars and docks, in four sizes');
 const LABELS = `(()=>{const out=[],m=document.querySelector('.m-map'),box=e=>{const a=e.getBoundingClientRect(),b=m.getBoundingClientRect();return{x:a.x-b.x,y:a.y-b.y,r:a.right-b.x,b:a.bottom-b.y,n:e.textContent.slice(0,18)}},S={w:m.clientWidth,h:m.clientHeight};
  const looks=DATA.looks.flatMap(l=>(l.variants??[{}]).map(v=>[l.id,v.id])),bars=DATA.tunes.find(t=>t.key==='bar').options,docks=DATA.tunes.find(t=>t.key==='dock').options;let count=0;
@@ -107,9 +120,12 @@ for (const [w, h] of [[960, 640], [1180, 780], [1600, 900], [2560, 1440]]) {
   for (const [what, code] of [['labels', LABELS], ['choices', PANELS]]) { if (what === 'labels') await js(`document.querySelector('[data-page=desk]').click()`); const r = await js(code); if (r && !r.out.length) { right++; console.log(`    ${w} x ${h}: ${what} fine in ${r.count} combinations`); } else { wrong++; console.log(`    WRONG ${w} x ${h}: ${what}, ${r?.out.length} of ${r?.count}:\n      ${r?.out.slice(0, 12).join('\n      ')}`); } }
   await expect('no text is cut', `[...document.querySelectorAll('.g-head-text p,.g-now-name,.g-nav button,.g-use p,.g-use h2')].filter(e=>e.offsetParent&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)`, v => v?.length === 0);
 }
+}
+if (part !== 'sizes') {
 step('practice mode, window buttons');
 await open('?app=1&practice=1', 1180, 780); await expect('the window says that this is practice', `document.querySelector('.g-practice').checkVisibility()`, v => v === true); await js(`window.done=[];Host.window=a=>done.push(a)`); for (const b of ['minimize', 'maximize', 'close']) await click(`[data-win=${b}]`); await expect('the three buttons reach Windows', 'done.join()', v => v === 'minimize,maximize,close');
+}
 await expect('no page errors', JSON.stringify(errors.slice(0, 2)), v => !errors.length);
 
-console.log(wrong ? `${wrong} wrong, ${right} right` : `all fine: ${right} checks`); if (wrong && process.argv[2]) writeFileSync(process.argv[2], Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+console.log(wrong ? `${wrong} wrong, ${right} right` : `all fine: ${right} checks`); const picture = process.argv.slice(2).find(a => !a.startsWith('--')); if (wrong && picture) writeFileSync(picture, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 ws.close(); await fetch(base + '/json/close/' + tab.id).catch(() => 0); process.exit(wrong ? 1 : 0);
