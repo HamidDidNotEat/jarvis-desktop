@@ -23,7 +23,7 @@ public static unsafe partial class Apps
     [DllImport("kernel32.dll")] static extern nint OpenProcess(uint rights, bool inherit, uint pid); [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(nint process, uint how, StringBuilder name, ref int length);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(nint process, ref int length, StringBuilder id);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid); [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("gdi32.dll")] static extern int GetObject(nint o, int size, out Bitmap b); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o);
     const string Item = "7E9FB0D3-919F-4307-AB2E-9B1860310C93", ExplorerId = "Microsoft.Windows.Explorer";
     static readonly Key IdKey = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3", 5), TargetKey = new("B9B4B3FC-2B51-4A42-B5D8-324146AFCF25", 2), ArgumentsKey = new("436F2667-14E2-4FEB-B30A-146C53B5B674", 100);
@@ -48,6 +48,39 @@ public static unsafe partial class Apps
     [GeneratedRegex(@"[A-Za-z0-9.\-]{3,60}_[a-z0-9]{13}![A-Za-z0-9.\-_]{1,60}")] private static partial Regex StoreId();
     [GeneratedRegex("--processStart[ =]+\"?([^\"]+?\\.exe)", RegexOptions.IgnoreCase)] private static partial Regex RealProgram();
     static bool Is(string? a, string? b) => a != null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Everything that can be started, as in the Start menu, and how often it was used. Exe = where the description can be read (that is slow, see AppList). Heavy: only for the short helper run.</summary>
+    public static List<(string Name, string Target, string About, int Used, string? Exe)> All()
+    {
+        var list = new List<(string, string, string, int, string?)>(); if (SHCreateItemFromParsingName("shell:AppsFolder", null, new Guid(Item), out void* folder) < 0) return list; var used = Used(); var pins = Pinned(); void* all = null;
+        try
+        {
+            var what = new Guid("94f60519-2850-4924-aa5a-d15e84868039"); var iid = new Guid("70629033-e363-4a28-a567-0db78006e6d7"); void* e; if (((delegate* unmanaged<void*, void*, Guid*, Guid*, void**, int>)Table(folder)[3])(folder, null, &what, &iid, &e) < 0) return list; all = e;
+            while (true)
+            {
+                void* plain; uint got; if (((delegate* unmanaged<void*, uint, void**, uint*, int>)Table(all)[3])(all, 1, &plain, &got) != 0 || got == 0) break; void* item = As(plain, Item); Release(ref plain); if (item == null) continue;
+                string? name = NameOf(item), id = Property(item, IdKey), target = Property(item, TargetKey); Release(ref item); if (name == null || id == null) continue; string kind = target == null ? "" : Path.GetExtension(target).ToLowerInvariant();
+                if (kind is ".url" or ".html" or ".htm" or ".chm" or ".txt" or ".pdf" or ".rtf" or ".ini" or ".hlp" || Leftover().IsMatch(name) || target != null && Leftover().IsMatch(Path.GetFileName(target)) || id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;      // web pages, manuals and uninstallers are no programs
+                string about = kind == ".exe" ? "Program" : kind is ".msc" or ".cpl" ? "Windows tool" : target != null && Directory.Exists(target) ? "Folder" : "App"; int pin = pins.FindIndex(p => Is(p.Id, id) || target != null && Is(p.Exe, target));
+                list.Add((name, @"shell:AppsFolder\" + id, about, Math.Min(500, used.GetValueOrDefault(id)) + (pin < 0 ? 0 : 1000 - pin), kind == ".exe" ? target : null));   // what is pinned to the taskbar comes first
+            }
+        }
+        finally { Release(ref all); Release(ref folder); }
+        return list;
+    }
+    [GeneratedRegex("uninstall|désinstall|deinstall|^unins", RegexOptions.IgnoreCase)] private static partial Regex Leftover();
+    /// <summary>One line that says what a program is, from the program file itself.</summary>
+    public static string About(string exe, string name)
+    {
+        try { var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe); foreach (string? s in new[] { v.FileDescription, v.CompanyName }) if (s?.Trim() is { Length: > 1 and < 60 } t && !t.Equals(name, StringComparison.OrdinalIgnoreCase) && !t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return t; } catch (IOException) { }
+        return "Program";
+    }
+    /// <summary>How often Windows has seen each program being started. It keeps this list itself, for its own Start menu. We only read it.</summary>
+    static Dictionary<string, int> Used()
+    {
+        var used = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count"); if (key == null) return used;
+        foreach (string n in key.GetValueNames()) if (key.GetValue(n) is byte[] { Length: >= 72 } b) used[string.Concat(n.Select(c => char.IsAsciiLetter(c) ? (char)((c | 32) - 97 + 13 < 26 ? c + 13 : c - 13) : c))] = BitConverter.ToInt32(b, 4); return used;      // Windows writes the names with every letter moved by 13 places
+    }
 
     static AppEntry? Read(string target)
     {
@@ -107,10 +140,11 @@ public static unsafe partial class Apps
     }
 
     /// <summary>Like a click in the taskbar. On its own short thread, because Windows can take seconds until it answers (virus protection, a sleeping disk).</summary>
-    public static void Start(string target, string? parameters = null)
+    /// <param name="administrator">Windows asks for permission first.</param>
+    public static void Start(string target, string? parameters = null, bool administrator = false)
     {
-        if (target.Length == 0) return;
-        var t = new Thread(() => { var e = new Execute { Size = Marshal.SizeOf<Execute>(), Mask = 0x400 | 0x100, File = target, Parameters = parameters, Show = 1 }; if (!ShellExecuteEx(ref e)) Bars.Report("Windows did not start it, error " + Marshal.GetLastWin32Error()); }) { IsBackground = true };
+        if (target.Length == 0) return; AllowSetForegroundWindow(-1);
+        var t = new Thread(() => { var e = new Execute { Size = Marshal.SizeOf<Execute>(), Mask = 0x400 | 0x100, Verb = administrator ? "runas" : null, File = target, Parameters = parameters, Show = 1 }; if (!ShellExecuteEx(ref e)) Bars.Report("Windows did not start it, error " + Marshal.GetLastWin32Error()); }) { IsBackground = true };
         t.SetApartmentState(ApartmentState.STA); t.Start();
     }
 }

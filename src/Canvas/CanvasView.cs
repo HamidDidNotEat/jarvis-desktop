@@ -18,8 +18,8 @@ public sealed record CanvasOptions
     public bool Hidden { get; init; }
     /// <summary>Called for every picture during a flight, with the seconds since the last one: so that others can move at the same time.</summary>
     public Action<double>? EachPicture { get; init; }
-    /// <summary>Pixels of the main screen that belong to the bar and the dock. The view of all windows leaves them free.</summary>
-    public (int Left, int Top, int Bottom) Room { get; init; }
+    /// <summary>Pixels at the edges of a screen that belong to the bar and the dock. The view of all windows leaves them free.</summary>
+    public Func<nint, (int Left, int Top, int Bottom)> Room { get; init; } = _ => default;
 }
 
 /// <summary>The last movement: how many pictures per second, and the longest gap between two of them.</summary>
@@ -82,7 +82,7 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
             {
                 var i = new MONITORINFOEX { Size = 104 }; GetMonitorInfo(m, ref i); GetDpiForMonitor(m, 0, out uint dpi, out _);
                 if (!_layouts.TryGetValue(i.Device, out var layout)) _layouts[i.Device] = layout = new();
-                _screens.Add(new(Class, i.Monitor, dpi / 96.0, layout, windows.Where(w => w.Monitor == m).ToList(), _plates, dim) { Room = (i.Flags & 1) != 0 ? Options.Room : default });
+                _screens.Add(new(Class, i.Monitor, dpi / 96.0, layout, windows.Where(w => w.Monitor == m).ToList(), _plates, dim) { Room = Options.Room(m) });
             }
             foreach (var s in _screens)
             {

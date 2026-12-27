@@ -13,12 +13,12 @@ sealed class Edge(Action touched) : Sheet(0, 1)
 /// <summary>The small name next to the thing under the mouse. The mouse goes through it.</summary>
 sealed class Tag(Bars all, bool above) : Sheet(0, above ? 1 : -1, mouse: false)
 {
-    string _text = ""; protected override bool Fades => true;
-    float U(double n) => (float)(n * all.Unit); Font Font => new("Segoe UI Variable Text", 400, MathF.Round(U(13)));
+    string _text = ""; Stage _at = all.Main; protected override bool Fades => true;
+    float U(double n) => (float)(n * _at.Unit); Font Font => new("Segoe UI Variable Text", 400, MathF.Round(U(13)));
     /// <param name="at">The middle of its lower edge (above) or of its upper edge (below).</param>
-    public void Say(string text, POINT at)
+    public void Say(Stage stage, string text, POINT at)
     {
-        if (text.Length > 70) text = text[..68] + "..."; _text = text; int w = (int)MathF.Ceiling(Ink.Measure(text, Font) + U(22)), h = (int)U(28); var m = all.Screen; int x = Math.Clamp(at.X - w / 2, m.Left + 6, Math.Max(m.Left + 6, m.Right - w - 6)), y = above ? at.Y - h : at.Y;
+        _at = stage; if (text.Length > 70) text = text[..68] + "..."; _text = text; int w = (int)MathF.Ceiling(Ink.Measure(text, Font) + U(22)), h = (int)U(28); var m = stage.Screen; int x = Math.Clamp(at.X - w / 2, m.Left + 6, Math.Max(m.Left + 6, m.Right - w - 6)), y = above ? at.Y - h : at.Y;
         Show(new() { Left = x, Top = y, Right = x + w, Bottom = y + h }); Come(true);
     }
     protected override void Paint(Paper p) { var b = Box.At(0, 0, p.Width, p.Height); p.Fill(b, U(8), 0xF0121315); p.Line(b, U(8), 1, 0x2EFFFFFF); p.Text(_text, Font, b, 0xFFF1F3F0, Side.Middle); }
@@ -29,16 +29,16 @@ sealed class Menu(Bars all, bool above) : Sheet(0, above ? 1 : -1)
 {
     /// <summary>Danger = Windows would end programs: such a line has to be clicked twice.</summary>
     public sealed record Line(string Icon, string Text, Action Do, bool Danger = false);
-    Line[] _lines = []; string? _title; int _over = -1, _sure = -1; nint _before; bool _open; protected override bool Fades => true;
-    float U(double n) => (float)(n * all.Unit); float RowHeight => U(38); float Top => U(7) + (_title == null ? 0 : U(30)); Font Font => new("Segoe UI Variable Text", 400, MathF.Round(U(14))); Font Small => new("Segoe UI Variable Text", 600, MathF.Round(U(12.5)));
+    Stage _at = all.Main; Line[] _lines = []; string? _title; int _over = -1, _sure = -1; nint _before; bool _open; protected override bool Fades => true; protected override (double X, double Y)? Drop => (.5, above ? 1 : 0);
+    float U(double n) => (float)(n * _at.Unit); float RowHeight => U(38); float Top => U(7) + (_title == null ? 0 : U(30)); Font Font => new("Segoe UI Variable Text", 400, MathF.Round(U(14))); Font Small => new("Segoe UI Variable Text", 600, MathF.Round(U(12.5)));
     public bool IsOpen => _open;
 
     /// <param name="at">The middle of the edge that touches the bar or the dock.</param>
-    public void Open(POINT at, string? title, params Line[] lines)
+    public void Open(Stage stage, POINT at, string? title, params Line[] lines)
     {
-        if (_open) { Close(true); return; } (_lines, _title, _over, _sure, _before, _open) = (lines, title, -1, -1, GetForegroundWindow(), true);
+        if (_open) { Close(true); return; } _at = stage; (_lines, _title, _over, _sure, _before, _open) = (lines, title, -1, -1, GetForegroundWindow(), true);
         float widest = Math.Max(title == null ? 0 : Ink.Measure(title, Small), lines.Max(l => Ink.Measure(l.Danger ? "Click again: " + l.Text.ToLowerInvariant() : l.Text, Font) + U(29)));
-        int w = (int)Math.Clamp(widest + U(36), U(150), U(420)), h = (int)(Top + lines.Length * RowHeight + U(7)); var m = all.Screen; int x = Math.Clamp(at.X - w / 2, m.Left + 8, m.Right - w - 8), y = above ? at.Y - h : at.Y;
+        int w = (int)Math.Clamp(widest + U(36), U(150), U(420)), h = (int)(Top + lines.Length * RowHeight + U(7)); var m = stage.Screen; int x = Math.Clamp(at.X - w / 2, m.Left + 8, m.Right - w - 8), y = above ? at.Y - h : at.Y;
         Show(new() { Left = x, Top = y, Right = x + w, Bottom = y + h }); Come(true); if (!Hidden) SetForegroundWindow(Hwnd);
     }
     public void Close(bool back) { if (!_open) return; _open = false; Come(false); if (back && !Hidden && IsWindow(_before)) SetForegroundWindow(_before); all.Soon(150); }

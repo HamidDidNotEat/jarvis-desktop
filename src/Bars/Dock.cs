@@ -32,7 +32,7 @@ sealed class Dock(Bars all, bool side) : Sheet(side ? -1 : 0, side ? 0 : 1)
 
     public override void Refresh()
     {
-        if (Sleeps()) return; var m = all.Screen; var work = all.Work; int n = Math.Max(1, _items.Count); double room = side ? work.Height - 90 * all.Unit : m.Width * .86; _small = 1; _small = Math.Min(1, room / (n * U(side ? 54 : 60) + U(20)));
+        if (Sleeps()) return; var m = all.Screen; var work = all.Work; if (all.OwnEdge) work.Bottom = m.Bottom; int n = Math.Max(1, _items.Count); double room = side ? work.Height - 90 * all.Unit : m.Width * .86; _small = 1; _small = Math.Min(1, room / (n * U(side ? 54 : 60) + U(20)));
         int w, h, x, y;
         if (side) { x = m.Left; y = m.Top + (int)(all.Style.Bar switch { "strip" => 34 * all.Unit, "corners" => 70 * all.Unit, _ => 0 }); w = (int)(60 * all.Unit); h = work.Bottom - y; for (int i = 0; i < _items.Count; i++) _items[i].Place = Box.At(0, U(10) + i * U(54), w, U(54)); }
         else { w = (int)(n * U(60) + U(20)); h = (int)U(69); x = m.Left + (m.Width - w) / 2; y = work.Bottom - (int)(12 * all.Unit) - h; for (int i = 0; i < _items.Count; i++) _items[i].Place = Box.At(U(10) + i * U(60), (h - U(58)) / 2, U(60), U(58)); }
@@ -58,18 +58,18 @@ sealed class Dock(Bars all, bool side) : Sheet(side ? -1 : 0, side ? 0 : 1)
     public void ForgetGlass() { _glass?.Dispose(); _glass = null; }
 
     Item? At(int x, int y) => _items.FirstOrDefault(i => side ? y >= i.Place.Top && y < i.Place.Bottom : x >= i.Place.Left && x < i.Place.Right);
-    protected override void MouseAt(int x, int y) { var i = At(x, y); if (i == _over) return; _over = i; Refresh(); all.Tip(i == null || all.MenuOpen ? null : i.App.Name, i == null ? default : Spot(i), true, this); }
-    protected override void MouseLeft() { _over = _down = null; Refresh(); all.Tip(null, default, true, this); all.Soon(400); }
+    protected override void MouseAt(int x, int y) { var i = At(x, y); if (i == _over) return; _over = i; Refresh(); all.Tip(all.Main, i == null || all.MenuOpen ? null : i.App.Name, i == null ? default : Spot(i), true); }
+    protected override void MouseLeft() { _over = _down = null; Refresh(); all.Tip(all.Main, null, default, true); all.Soon(400); }
     protected override void Pressed(bool down) { _down = down ? _over : null; Refresh(); }
     POINT Spot(Item i) => side ? new() { X = Place.Right + (int)U(14), Y = Place.Top + (int)i.Place.CenterY + (int)U(14) } : new() { X = Place.Left + (int)i.Place.CenterX, Y = Place.Top - (int)U(8) };
 
     protected override void Clicked(int button, int x, int y)
     {
-        if (At(x, y) is not { } i) return; all.Tip(null, default, true, this);
+        if (At(x, y) is not { } i) return; all.Tip(all.Main, null, default, true);
         if (button == 1)
         {
             var lines = new List<Menu.Line> { new("plus", i.Windows.Count == 0 ? "Open" : "Open a new window", () => Start(i)) }; if (i.Windows.Count > 0) lines.Add(new("close", i.Windows.Count == 1 ? "Close" : $"Close all {i.Windows.Count} windows", () => { foreach (nint h in i.Windows) PostMessage(h, 0x10, 0, 0); }));
-            all.Ask(Spot(i), true, i.App.Name, [.. lines]); return;
+            all.Ask(all.Main, Spot(i), true, i.App.Name, [.. lines]); return;
         }
         if (button == 2 || i.Windows.Count == 0) { Start(i); return; }
         if (all.FlyTo(i.Windows[0])) return; if (i.Active && i.Windows.Count == 1) { ShowWindowAsync(i.Windows[0], 6); return; }                                         // like the Windows taskbar: a click on the app in front puts it away

@@ -5,6 +5,10 @@ static class Icons
 {
     /// <summary>On a grid of 24, line width 1.7, round ends. p = path, f = filled path, c = circle, d = filled dot, r = rectangle with round corners.</summary>
     public static readonly Dictionary<string, string> All = """
+        file|p M6.5 3.5h7l4.5 4.5v12.5H6.5zM13.5 3.5V8H18
+        bolt|p M13 3.5L5.5 13.5H11L10.5 20.5 18.5 10H13z
+        smile|c 12 12 8.3;d 9.2 10 1.1;d 14.8 10 1.1;p M8.3 14.2a4.3 4.3 0 0 0 7.4 0
+        gear|c 12 12 3;p M12 3.8v2.7M12 17.5v2.7M3.8 12h2.7M17.5 12h2.7M6.2 6.2l1.9 1.9M15.9 15.9l1.9 1.9M17.8 6.2l-1.9 1.9M8.1 15.9l-1.9 1.9
         sliders|p M4 7h8.5M17.5 7H20M4 12h2.5M11.5 12H20M4 17h10.5M19.5 17h.5;c 15 7 2.3;c 9 12 2.3;c 17 17 2.3
         search|c 10.8 10.8 6.3;p M15.5 15.5L20 20
         bell|p M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.4 1.8H4.8zM10.2 21h3.6

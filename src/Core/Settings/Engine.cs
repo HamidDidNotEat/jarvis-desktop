@@ -6,17 +6,18 @@ using Microsoft.Win32;
 
 namespace JarvisDesktop.Settings;
 
-/// <summary>Where a setting lives in the registry, for example HKCU\Control Panel\Desktop + MenuShowDelay.</summary>
+/// <summary>Where a setting lives: a registry value (HKCU\Control Panel\Desktop + MenuShowDelay), or WINDOWS\... for what Windows has its own function for.</summary>
 public sealed record Place(string Id, string Path, string Name);
 
 /// <summary>
-/// One registry value exactly as it was found: whether it existed, its type and its data.
-/// KeyBase is the deepest key that already existed, so that undo can also remove the keys we had to create.
+/// One value exactly as it was found: whether it existed, its type and its data.
+/// KeyBase is the deepest registry key that already existed, so that undo can also remove the keys we had to create.
 /// </summary>
 public sealed record Saved(string Id, string Path, string Name, bool Exists, string? Kind, string[]? Data, string KeyBase)
 {
     public bool SameAs(Saved other) => Exists == other.Exists && Kind == other.Kind && (Data ?? []).SequenceEqual(other.Data ?? []);
-    public string Text => !Exists ? "(not set)" : Data is { Length: 1 } ? $"{Data[0]}" : $"[{string.Join(", ", Data ?? [])}]";
+    [JsonIgnore] public Place Place => new(Id, Path, Name);
+    [JsonIgnore] public string Text => !Exists ? "not set" : Data is { Length: 1 } ? Data[0] : string.Join(", ", Data ?? []);
 }
 
 /// <summary>Reads and writes single registry values without losing their type.</summary>
@@ -28,34 +29,21 @@ public static class Reg
     static (RegistryKey Hive, string Sub) Split(string path)
     {
         int cut = path.IndexOf('\\');
-        return (path[..cut] switch
-        {
-            "HKCU" => User,
-            "HKLM" => Machine,
-            var other => throw new NotSupportedException($"The app never touches {other}")
-        }, path[(cut + 1)..]);
+        return (path[..cut] switch { "HKCU" => User, "HKLM" => Machine, var other => throw new NotSupportedException($"The app never touches {other}") }, path[(cut + 1)..]);
     }
 
     public static Saved Read(Place p)
     {
-        var (hive, sub) = Split(p.Path);
-        using var key = hive.OpenSubKey(sub);
-        string hiveName = p.Path[..4];
+        var (hive, sub) = Split(p.Path); using var key = hive.OpenSubKey(sub); string hiveName = p.Path[..4];
         if (key == null)
         {
             string up = sub;
-            while (up.Contains('\\'))
-            {
-                up = up[..up.LastIndexOf('\\')];
-                using var parent = hive.OpenSubKey(up);
-                if (parent != null) return new(p.Id, p.Path, p.Name, false, null, null, hiveName + '\\' + up);
-            }
+            while (up.Contains('\\')) { up = up[..up.LastIndexOf('\\')]; using var parent = hive.OpenSubKey(up); if (parent != null) return new(p.Id, p.Path, p.Name, false, null, null, hiveName + '\\' + up); }
             return new(p.Id, p.Path, p.Name, false, null, null, hiveName);
         }
         if (!key.GetValueNames().Contains(p.Name, StringComparer.OrdinalIgnoreCase)) return new(p.Id, p.Path, p.Name, false, null, null, p.Path);
 
-        var kind = key.GetValueKind(p.Name);
-        object raw = key.GetValue(p.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)!;
+        var kind = key.GetValueKind(p.Name); object raw = key.GetValue(p.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)!;
         string[] data = kind switch
         {
             RegistryValueKind.DWord => [((uint)(int)raw).ToString(CultureInfo.InvariantCulture)],
@@ -74,8 +62,7 @@ public static class Reg
         var (hive, sub) = Split(v.Path);
         if (v.Exists)
         {
-            using var key = hive.CreateSubKey(sub, writable: true);
-            var kind = Enum.Parse<RegistryValueKind>(v.Kind!);
+            using var key = hive.CreateSubKey(sub, writable: true); var kind = Enum.Parse<RegistryValueKind>(v.Kind!);
             object raw = kind switch
             {
                 RegistryValueKind.DWord => unchecked((int)uint.Parse(v.Data![0], CultureInfo.InvariantCulture)),
@@ -84,8 +71,7 @@ public static class Reg
                 RegistryValueKind.Binary => Convert.FromHexString(v.Data![0]),
                 _ => v.Data![0]
             };
-            key.SetValue(v.Name, raw, kind);
-            return;
+            key.SetValue(v.Name, raw, kind); return;
         }
         using (var key = hive.OpenSubKey(sub, writable: true)) key?.DeleteValue(v.Name, throwOnMissingValue: false);
 
@@ -94,10 +80,8 @@ public static class Reg
         while (at.Length > v.KeyBase.Length && at != v.KeyBase)
         {
             var (_, part) = Split(at);
-            using (var key = hive.OpenSubKey(part))
-                if (key != null && (key.ValueCount > 0 || key.SubKeyCount > 0)) break;
-            hive.DeleteSubKey(part, throwOnMissingSubKey: false);
-            at = at[..at.LastIndexOf('\\')];
+            using (var key = hive.OpenSubKey(part)) if (key != null && (key.ValueCount > 0 || key.SubKeyCount > 0)) break;
+            hive.DeleteSubKey(part, throwOnMissingSubKey: false); at = at[..at.LastIndexOf('\\')];
         }
     }
 }
@@ -105,113 +89,79 @@ public static class Reg
 /// <summary>One step of the plan: what is there now and what it would become.</summary>
 public sealed record Change(Saved Now, Saved Wanted);
 
-/// <summary>One applied preset, with the values from just before it. Used for "undo the last change".</summary>
-public sealed record Batch(string Title, string When, List<Saved> Before, List<Saved> After);
+/// <summary>What happened: the changes that were made, and the settings Windows did not let us change.</summary>
+public sealed record Outcome(List<Change> Done, List<string> Refused);
 
 /// <summary>
-/// Saves, applies and puts back settings. The order is always the same:
-/// 1. the original values go to disk, 2. the plan goes to disk, 3. only then the first value is changed.
-/// Whatever happens after that (crash, power cut), the files on disk are enough to put everything back.
+/// Brings Windows to the state a look wants, and back. A look says everything it wants; whatever the app has touched before and the
+/// look does not mention goes back to its original value. "My Windows" wants nothing, so everything goes back.
+/// The order is always the same: 1. the original values go to disk, 2. only then the first value is changed. Whatever happens
+/// after that (crash, power cut), the file on disk is enough to put everything back, also without this app (restore.ps1).
 /// </summary>
 public sealed class SettingsEngine(string folder)
 {
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     public string OriginalsFile => Path.Combine(folder, "my-windows.json");
-    public string HistoryFile => Path.Combine(folder, "history.json");
-
     /// <summary>For tests only: called just before every single write.</summary>
     public Action<int>? BeforeWrite;
 
-    /// <summary>
-    /// Settings Windows refused in the last run. Windows guards a few values against all programs (driver UCPD, for example
-    /// the Widgets policy). One guarded value must not stop the others, but the app has to say it.
-    /// </summary>
-    public readonly List<string> Refused = [];
+    static Saved Read(Place p) => p.Path.StartsWith(Live.Root, StringComparison.Ordinal) ? Live.Read(p) : Reg.Read(p);
+    static void Write(Saved v) { if (v.Path.StartsWith(Live.Root, StringComparison.Ordinal)) Live.Write(v); else Reg.Write(v); }
 
-    public List<Saved> Originals => Load<Saved>(OriginalsFile);
-    public List<Batch> History => Load<Batch>(HistoryFile);
+    public List<Saved> Originals => File.Exists(OriginalsFile) ? JsonSerializer.Deserialize<List<Saved>>(File.ReadAllBytes(OriginalsFile), Json) ?? [] : [];
 
     /// <summary>The dry run: what would change. Reads only.</summary>
-    public static List<Change> Plan(IEnumerable<Saved> wanted) =>
-        wanted.Select(w => new Change(Reg.Read(new(w.Id, w.Path, w.Name)), w)).Where(c => !c.Now.SameAs(c.Wanted)).ToList();
-
-    public List<Change> Apply(string title, IEnumerable<Saved> wanted)
+    public List<Change> Plan(IReadOnlyList<Saved> wanted)
     {
-        var plan = Plan(wanted);
-        if (plan.Count == 0) return plan;
-        KeepOriginals(plan.Select(c => c.Now));
-        var history = History;
-        history.Add(new Batch(title, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), plan.Select(c => c.Now).ToList(), plan.Select(c => c.Wanted).ToList()));
-        Store(HistoryFile, history);
-        WriteAll(plan.Select(c => c.Wanted));
-        return plan;
+        var by = wanted.ToDictionary(w => w.Id); var targets = new List<Saved>(wanted);
+        foreach (var o in Originals) if (!by.ContainsKey(o.Id) && !(Catalogue.Of(o.Id)?.Follows is { } leader && by.ContainsKey(leader))) targets.Add(o);
+        return targets.OrderBy(t => Catalogue.Order(t.Id)).Select(t => new Change(Read(t.Place), t)).Where(c => !Live.Same(c.Now, c.Wanted)).ToList();
     }
 
-    /// <summary>Goes back to the values from just before the last preset.</summary>
-    public int UndoLast()
+    public Outcome Reach(IReadOnlyList<Saved> wanted)
     {
-        var history = History;
-        if (history.Count == 0) return 0;
-        var back = history[^1].Before.AsEnumerable().Reverse().Where(v => !Reg.Read(new(v.Id, v.Path, v.Name)).SameAs(v)).ToList();
-        WriteAll(back);
-        history.RemoveAt(history.Count - 1);
-        Store(HistoryFile, history);
-        return back.Count;
+        KeepOriginals(wanted); var done = new List<Change>(); var refused = new List<string>(); int n = 0;
+        // Windows changes some values itself when another one changes (one accent color, twelve values). So look again until nothing is left to do.
+        for (int round = 0; round < 3; round++)
+        {
+            var plan = Plan(wanted).Where(c => !refused.Contains(c.Wanted.Id)).ToList(); if (plan.Count == 0) break;
+            foreach (var c in plan)
+            {
+                BeforeWrite?.Invoke(n++);
+                try { Write(c.Wanted); if (!done.Any(d => d.Wanted.Id == c.Wanted.Id)) done.Add(c); }
+                catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or NotSupportedException) { refused.Add(c.Wanted.Id); }   // one refused value must not stop the others, but the app has to say it
+            }
+            if (plan.Any(c => c.Wanted.Path.StartsWith(Live.Root, StringComparison.Ordinal))) Live.Os.Settle();
+        }
+        foreach (var c in Plan(wanted)) if (!refused.Contains(c.Wanted.Id)) refused.Add(c.Wanted.Id);
+        if (done.Count > 0) Live.Os.Announce(done.Any(d => Catalogue.Of(d.Wanted.Id)?.Group == "Colors"), done.Any(d => d.Wanted.Path.EndsWith(@"Explorer\Advanced", StringComparison.Ordinal)));
+        if (wanted.Count == 0 && refused.Count == 0) Forget();
+        return new(done, refused);
     }
 
     /// <summary>"Put everything back": every setting the app ever touched returns to its very first value.</summary>
-    public int PutEverythingBack()
-    {
-        var back = Originals.AsEnumerable().Reverse().Where(v => !Reg.Read(new(v.Id, v.Path, v.Name)).SameAs(v)).ToList();
-        WriteAll(back);
-        if (File.Exists(HistoryFile)) Store(HistoryFile, new List<Batch>());
-        return back.Count;
-    }
-
-    /// <summary>Settings that someone else changed after us (Windows Settings, another tool). The app must ask before replacing them.</summary>
-    public List<Saved> ChangedByOthers()
-    {
-        var ours = new Dictionary<string, Saved>();
-        foreach (var b in History) foreach (var v in b.After) ours[v.Id] = v;
-        return ours.Values.Select(v => (Ours: v, Now: Reg.Read(new(v.Id, v.Path, v.Name)))).Where(x => !x.Now.SameAs(x.Ours)).Select(x => x.Now).ToList();
-    }
+    public Outcome PutEverythingBack() => Reach([]);
 
     /// <summary>Adds originals we do not have yet. An original that is already saved is never replaced.</summary>
-    void KeepOriginals(IEnumerable<Saved> now)
+    void KeepOriginals(IReadOnlyList<Saved> wanted)
     {
-        var have = Originals;
-        var known = have.Select(v => v.Id).ToHashSet();
-        var fresh = now.Where(v => !known.Contains(v.Id)).ToList();
-        if (fresh.Count == 0) return;
-        have.AddRange(fresh);
-        Store(OriginalsFile, have);
+        var have = Originals; var known = have.Select(v => v.Id).ToHashSet(); var ids = wanted.Select(w => w.Id).ToHashSet();
+        var places = wanted.Select(w => w.Place).Concat(Catalogue.All.Where(e => e.Follows is { } f && ids.Contains(f)).Select(e => new Place(e.Id, e.Path, e.Name)));
+        var fresh = places.Where(p => known.Add(p.Id)).Select(Read).Select(v => Live.Keep(v, folder)).ToList();
+        if (fresh.Count == 0) return; have.AddRange(fresh); Files.Write(OriginalsFile, JsonSerializer.SerializeToUtf8Bytes(have, Json));
     }
 
-    void WriteAll(IEnumerable<Saved> values)
-    {
-        int n = 0;
-        Refused.Clear();
-        foreach (var v in values)
-        {
-            BeforeWrite?.Invoke(n++);
-            try { Reg.Write(v); }
-            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException) { Refused.Add(v.Id); continue; }
-            if (!Reg.Read(new(v.Id, v.Path, v.Name)).SameAs(v)) throw new IOException($"{v.Id} did not keep the new value");
-        }
-    }
+    /// <summary>Everything is back and checked. The next look starts with the Windows of that day, not with the one from months ago. The old file is kept as a spare.</summary>
+    void Forget() { if (File.Exists(OriginalsFile)) File.Move(OriginalsFile, Path.Combine(folder, "my-windows.last.json"), true); }
+}
 
-    static List<T> Load<T>(string file) => File.Exists(file) ? JsonSerializer.Deserialize<List<T>>(File.ReadAllBytes(file), Json) ?? [] : [];
-
+public static class Files
+{
     /// <summary>Writes a new file completely, forces it to the disk, then swaps it in. A half-written file can never replace a good one.</summary>
-    void Store<T>(string file, List<T> content)
+    public static void Write(string file, byte[] content)
     {
-        Directory.CreateDirectory(folder);
-        string fresh = file + ".new";
-        using (var f = new FileStream(fresh, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-        {
-            f.Write(JsonSerializer.SerializeToUtf8Bytes(content, Json));
-            f.Flush(flushToDisk: true);
-        }
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!); string fresh = file + ".new";
+        using (var f = new FileStream(fresh, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) { f.Write(content); f.Flush(flushToDisk: true); }
         File.Move(fresh, file, overwrite: true);
     }
 }

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><AssemblyName>JarvisDesktop.Bars</AssemblyName><RootNamespace>JarvisDesktop.Bars</RootNamespace></PropertyGroup>
   <ItemGroup>
+    <Content Include="emoji.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\Canvas\Canvas.csproj" />
     <InternalsVisibleTo Include="bars-demo" />
     <InternalsVisibleTo Include="JarvisDesktop" />

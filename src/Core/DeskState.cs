@@ -66,6 +66,9 @@ public sealed class DeskState
     }
     public void PutAllBack() { if (KeepLeft > 0) { Revert(); return; } if (!Active.IsMyWindows) Move("Everything put back", Chosen.MyWindows); }
 
+    /// <summary>A saved look or a picture was deleted: whatever still names it gets something else. The desktop itself does not change.</summary>
+    public void Resolve(Func<Chosen, Chosen> other) { Active = other(Active); if (Before != null) Before = other(Before); History = [.. History.Select(h => h with { State = other(h.State) })]; Save(); }
+
     void Move(string title, Chosen to) { Remember(title, Active); _change(Active, to); Active = to; Save(); }
     void Remember(string title, Chosen old) { History.Insert(0, new(DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), title, old)); if (History.Count > 30) History.RemoveRange(30, History.Count - 30); }
 

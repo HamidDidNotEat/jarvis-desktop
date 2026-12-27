@@ -11,7 +11,7 @@ namespace JarvisDesktop.App;
 /// </summary>
 sealed class WindowHost(string uiFolder, string dataFolder)
 {
-    const string Class = "JarvisDesktop.Window", Site = "app.jarvis-desktop.example", Start = $"https://{Site}/index.html";
+    const string Class = "JarvisDesktop.Window", Site = "app.jarvis-desktop.example", Pictures = "pictures.jarvis-desktop.example", Start = $"https://{Site}/index.html";
     const int Width = 1180, Height = 780, MinWidth = 960, MinHeight = 640, SmallWidth = 656, SmallHeight = 112;
     static WndProc? _proc; static WindowHost? _open;
     nint _hwnd, _ground; CoreWebView2Controller? _view; bool _small, _wasLarge; RECT _normal;
@@ -66,12 +66,13 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         s.AreBrowserAcceleratorKeysEnabled = s.IsGeneralAutofillEnabled = s.IsPasswordAutosaveEnabled = s.IsSwipeNavigationEnabled = s.IsPinchZoomEnabled = s.IsBuiltInErrorPageEnabled = s.IsReputationCheckingRequired = false;
         s.IsNonClientRegionSupportEnabled = true;   // the page marks the strip that moves the window
         web.SetVirtualHostNameToFolderMapping(Site, uiFolder, CoreWebView2HostResourceAccessKind.DenyCors);
+        string pictures = Path.Combine(dataFolder, "pictures"); Directory.CreateDirectory(pictures); web.SetVirtualHostNameToFolderMapping(Pictures, pictures, CoreWebView2HostResourceAccessKind.Allow);   // the small pictures of the user's own wallpapers, nothing else
         web.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal)) { e.Cancel = true; Log.Write("Refused to open " + e.Uri); } };
         web.NewWindowRequested += (_, e) => e.Handled = true;
         web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         web.DownloadStarting += (_, e) => e.Cancel = true;
         web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Write("Refused to load " + e.Request.Uri); } };
+        web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith($"https://{Pictures}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Write("Refused to load " + e.Request.Uri); } };
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith($"https://{Site}/", StringComparison.Ordinal)) OnMessage?.Invoke(e.WebMessageAsJson); };
         web.ProcessFailed += (_, e) => { Log.Write("WebView2 stopped: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Close(); };
     }

@@ -1,0 +1,42 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace JarvisDesktop.Settings;
+
+/// <summary>The small files of the app: the pictures the user has added, their own looks, and the switches of the page "This app".</summary>
+public sealed class Store(string folder)
+{
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+    string At(string name) => Path.Combine(folder, name);
+    public string PicturesFolder => At("pictures");
+    public List<Wall> Pictures { get => Read<List<Wall>>("pictures.json") ?? []; set => Files.Write(At("pictures.json"), JsonSerializer.SerializeToUtf8Bytes(value, Json)); }
+    public List<MyLook> Looks { get => Read<List<MyLook>>("looks.json") ?? []; set => Files.Write(At("looks.json"), JsonSerializer.SerializeToUtf8Bytes(value, Json)); }
+    public Switches Switches { get => Read<Switches>("app.json") ?? new(); set => Files.Write(At("app.json"), JsonSerializer.SerializeToUtf8Bytes(value, Json)); }
+    public T? Read<T>(string name) where T : class
+    {
+        string file = At(name); if (!File.Exists(file)) return null;
+        try { return JsonSerializer.Deserialize<T>(File.ReadAllBytes(file), Json); } catch (JsonException) { File.Move(file, file + ".broken", true); return null; } catch (IOException) { return null; }
+    }
+    public void Write<T>(string name, T value) => Files.Write(At(name), JsonSerializer.SerializeToUtf8Bytes(value, Json));
+    /// <summary>Everybody who asks for looks uses the same lists.</summary>
+    public void Load(SettingsEngine engine) { JarvisDesktop.Looks.Pictures = Pictures; JarvisDesktop.Looks.Mine = Looks; JarvisDesktop.Looks.Own = OwnNow(engine); }
+
+    /// <summary>What the user's own Windows looks like: the saved original values, or today's as long as nothing was changed.</summary>
+    public static OwnWindows OwnNow(SettingsEngine engine)
+    {
+        var saved = engine.Originals.ToDictionary(v => v.Id); Saved Of(string id) { if (saved.TryGetValue(id, out var v)) return v; var e = Catalogue.Of(id)!; return e.Path.StartsWith(Live.Root, StringComparison.Ordinal) ? Live.Read(new(e.Id, e.Path, e.Name)) : Reg.Read(new(e.Id, e.Path, e.Name)); }
+        bool dark = Of("darkApps").Text == "0", glass = Of("transparency").Text != "0", motion = Of("windowAnimation").Text == "1"; uint accent = 0x4CC2FF; var shades = Of("accentPalette");
+        if (shades.Kind == "Binary" && shades.Text.Length >= 40) accent = Convert.ToUInt32(shades.Text.Substring(dark ? 8 : 32, 6), 16); return new(accent, dark, glass, motion);
+    }
+}
+
+/// <summary>The switches of the page "This app". Keys are written like "Ctrl+Alt+J", empty = off.</summary>
+public sealed record Switches
+{
+    /// <summary>False = practice: nothing in Windows is changed. The user is asked before the first real change.</summary>
+    public bool Real { get; init; }
+    public string CanvasKey { get; init; } = "Ctrl+Alt+J"; public string LauncherKey { get; init; } = "Alt+Space"; public string FlyKeys { get; init; } = "Ctrl+Alt+Win";
+    /// <summary>Maximized windows end below the bar. Off: they may cover it.</summary>
+    public bool OwnSpace { get; init; } = true;
+}

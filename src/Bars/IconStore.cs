@@ -10,7 +10,7 @@ sealed class IconStore(string folder, Func<string, Process?> startHelper, Action
 {
     readonly Dictionary<(string, int), Picture?> _icons = []; readonly HashSet<(string, int)> _asked = []; readonly Dictionary<int, HashSet<string>> _wanted = []; bool _busy, _gone;
 
-    static string FileOf(string folder, string target, int size) { ulong h = 14695981039346656037; foreach (char c in target.ToLowerInvariant()) h = (h ^ c) * 1099511628211; return Path.Combine(folder, $"{h:x16}-{size}.icon"); }
+    internal static string FileOf(string folder, string target, int size) { ulong h = 14695981039346656037; foreach (char c in target.ToLowerInvariant()) h = (h ^ c) * 1099511628211; return Path.Combine(folder, $"{h:x16}-{size}.icon"); }
 
     /// <summary>The icon, or null as long as it is not there yet. Then "changed" comes a moment later.</summary>
     public Picture? Get(string target, int size)
@@ -42,11 +42,15 @@ sealed class IconStore(string folder, Func<string, Process?> startHelper, Action
     /// <summary>The helper itself: reads the list, asks Windows, writes the files. Runs in its own process.</summary>
     public static int Run(string folder, int size)
     {
-        int good = 0; foreach (string target in File.ReadLines(Path.Combine(folder, "wanted.txt"))) if (Apps.IconPixels(target, size, out int w, out int h) is { } pixels)
+        return Write(folder, size, File.ReadLines(Path.Combine(folder, "wanted.txt"))) > 0 ? 0 : 1;
+    }
+    internal static int Write(string folder, int size, IEnumerable<string> targets)
+    {
+        int good = 0; Directory.CreateDirectory(folder); foreach (string target in targets) if (Apps.IconPixels(target, size, out int w, out int h) is { } pixels)
             {
                 string file = FileOf(folder, target, size); using (var f = new BinaryWriter(File.Create(file + ".new"))) { f.Write(w); f.Write(h); f.Write(pixels); } File.Move(file + ".new", file, true); good++;
             }
-        return good > 0 ? 0 : 1;
+        return good;
     }
     public void Clear() { foreach (var p in _icons.Values) p?.Dispose(); _icons.Clear(); _asked.Clear(); }
     public void Dispose() { _gone = true; Clear(); }

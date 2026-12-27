@@ -1,0 +1,104 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using JarvisDesktop.Canvas;
+using JarvisDesktop.Settings;
+using Microsoft.Win32;
+using static JarvisDesktop.Canvas.Native;
+
+namespace JarvisDesktop.App;
+
+/// <summary>Lets the short second run of the program change Windows: one at a time, and always the newest wish last. Nobody waits for it.</summary>
+sealed class Changer(Hub hub, Store store, string folder)
+{
+    (Order Order, Action<Answer?> Done)? _next; bool _busy;
+    public bool Busy => _busy || _next != null;
+    public void Ask(Order order, Action<Answer?> done) { _next = (order, done); Go(); }
+    void Go()
+    {
+        if (_busy || _next is not { } n) return; _next = null; _busy = true; string answer = Path.Combine(folder, "answer.json"); File.Delete(answer); store.Write("order.json", n.Order);
+        ThreadPool.UnsafeQueueUserWorkItem(_ =>
+        {
+            Answer? a = null; try { using var p = Start(folder); if (p.WaitForExit(45000)) a = store.Read<Answer>("answer.json"); else { p.Kill(); Log.Write("Changing Windows took too long and was stopped"); } if (a == null) Log.Write("Changing Windows failed, code " + (p.HasExited ? p.ExitCode : -1)); } catch (Exception e) { Log.Write("Changing Windows failed: " + e); }
+            hub.Post(_ => { _busy = false; n.Done(a); Go(); }, null);
+        }, null);
+    }
+    public static Process Start(string folder) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--change \"{folder}\"") { CreateNoWindow = true })!;
+}
+
+/// <summary>
+/// Corners and title bar colors of all windows. Windows has no setting for them, but a function for each window. So every window gets them,
+/// also those that open later (Windows tells us). Nothing is changed inside of other programs, and at the end each window gets its own back.
+/// </summary>
+sealed class WindowPaint : IDisposable
+{
+    [DllImport("user32.dll")] static extern bool RegisterShellHookWindow(nint h); [DllImport("user32.dll")] static extern bool DeregisterShellHookWindow(nint h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+    const string Class = "JarvisDesktop.Paint"; const int Corner = 33, Caption = 35, Text = 36, Default = -1; static readonly uint Shell = RegisterWindowMessage("SHELLHOOK");
+    readonly WndProc _proc; nint _hwnd; int _corner; int _caption = Default, _text = Default; readonly Dictionary<nint, int> _painted = [];
+    public WindowPaint() => _proc = Handle;
+
+    /// <param name="corners">0 square, 4 slightly round, 8 as Windows does it.</param>
+    /// <param name="title">Color of the title bars, 0xRRGGBB. Null: as Windows does it.</param>
+    public void Wear(int corners, uint? title)
+    {
+        int corner = corners switch { 0 => 1, 4 => 3, _ => 0 }, caption = title is { } c ? (int)((c & 0xFF) << 16 | c & 0xFF00 | c >> 16) : Default, text = title == null ? Default : 0xF0F3F1; if ((corner, caption, text) == (_corner, _caption, _text)) return;
+        (_corner, _caption, _text) = (corner, caption, text); if (corner == 0 && caption == Default) { Back(); return; }
+        if (_hwnd == 0) { var c2 = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = _proc, Instance = GetModuleHandle(0), Name = Class }; RegisterClassEx(ref c2); _hwnd = CreateWindowEx(ToolWindow, Class, "", Popup, 0, 0, 0, 0, 0, 0, c2.Instance, 0); RegisterShellHookWindow(_hwnd); }
+        foreach (var w in WindowList.Read()) Paint(w.Handle);
+    }
+    void Paint(nint h)
+    {
+        GetWindowThreadProcessId(h, out uint pid); if (pid == Environment.ProcessId || !IsWindow(h)) return; if (!_painted.ContainsKey(h)) { if (DwmGetWindowAttribute(h, Corner, out int own, 4) != 0) own = 0; _painted[h] = own; }
+        Set(h, Corner, _corner == 0 ? _painted[h] : _corner); Set(h, Caption, _caption); Set(h, Text, _text);
+    }
+    static void Set(nint h, int what, int value) => DwmSetWindowAttribute(h, what, ref value, 4);
+    nint Handle(nint h, uint m, nint w, nint l)
+    {
+        if (m == Shell) { switch ((int)w & 0xFFFF) { case 1: Paint(l); break; case 4 or 0x8004: if (l != 0 && !_painted.ContainsKey(l) && WindowList.Read().Any(x => x.Handle == l)) Paint(l); break; case 2: _painted.Remove(l); break; } return 0; }
+        return DefWindowProc(h, m, w, l);
+    }
+    void Back()
+    {
+        foreach (var (h, corner) in _painted) if (IsWindow(h)) { Set(h, Corner, corner); Set(h, Caption, Default); Set(h, Text, Default); } _painted.Clear();
+        if (_hwnd != 0) { DeregisterShellHookWindow(_hwnd); DestroyWindow(_hwnd); _hwnd = 0; }
+    }
+    public void Dispose() { (_corner, _caption, _text) = (0, Default, Default); Back(); }
+}
+
+/// <summary>Wallpaper Engine draws over the desktop picture of Windows. For a look with a picture of its own it stops (and frees its memory), for "still" it only stands still. It is never started by us.</summary>
+sealed class MovingWallpaper
+{
+    string _told = "play";
+    public static string? Program { get { using var k = Registry.CurrentUser.OpenSubKey(@"Software\WallpaperEngine"); return k?.GetValue("installPath") is string p && File.Exists(p) ? p : null; } }
+    public static bool Runs { get { foreach (string n in new[] { "wallpaper64", "wallpaper32" }) { var all = Process.GetProcessesByName(n); foreach (var p in all) p.Dispose(); if (all.Length > 0) return true; } return false; } }
+    /// <returns>False: it does not run (yet).</returns>
+    public bool Tell(string what)
+    {
+        if (what == _told) return true; if (Program is not { } program || !Runs) return false;
+        try { Process.Start(new ProcessStartInfo(program, "-control " + what) { CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(program)! })?.Dispose(); _told = what; Log.Write("Wallpaper Engine: " + what); } catch (System.ComponentModel.Win32Exception e) { Log.Write("Wallpaper Engine did not answer: " + e.Message); } return true;
+    }
+}
+
+/// <summary>Starting with Windows: one line in the list of the signed-in user, the same that Task Manager shows under "Startup apps".</summary>
+static class Autostart
+{
+    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "Jarvis Desktop";
+    static string Line => $"\"{Environment.ProcessPath}\" --background";
+    public static bool On { get { using var k = Registry.CurrentUser.OpenSubKey(Run); return k?.GetValue(Name) is string s && s.Equals(Line, StringComparison.OrdinalIgnoreCase); } set { using var k = Registry.CurrentUser.CreateSubKey(Run); if (value) k.SetValue(Name, Line); else k.DeleteValue(Name, false); } }
+}
+
+/// <summary>Hotkeys that the user can change. Written like "Ctrl+Alt+J".</summary>
+static class HotKeys
+{
+    static readonly Dictionary<string, uint> Mods = new(StringComparer.OrdinalIgnoreCase) { ["Alt"] = 1, ["Ctrl"] = 2, ["Shift"] = 4, ["Win"] = 8 };
+    static readonly Dictionary<string, uint> Named = new(StringComparer.OrdinalIgnoreCase) { ["Space"] = 0x20, ["Tab"] = 9, ["Enter"] = 0x0D, ["Esc"] = 0x1B, ["Left"] = 0x25, ["Up"] = 0x26, ["Right"] = 0x27, ["Down"] = 0x28, ["Home"] = 0x24, ["End"] = 0x23, ["PageUp"] = 0x21, ["PageDown"] = 0x22, ["Insert"] = 0x2D, ["Delete"] = 0x2E, ["Backspace"] = 8 };
+    /// <summary>Null when it is no good hotkey: it needs Ctrl, Alt or Win, and one key.</summary>
+    public static (uint Mods, uint Key)? Read(string text, bool arrows = false)
+    {
+        uint mods = 0, key = 0; foreach (string part in text.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (Mods.TryGetValue(part, out uint m)) { mods |= m; continue; } if (key != 0) return null;
+            key = part.Length == 1 && char.IsAsciiLetterOrDigit(part[0]) ? char.ToUpperInvariant(part[0]) : Named.TryGetValue(part, out uint n) ? n : part.Length is 2 or 3 && char.ToUpperInvariant(part[0]) == 'F' && uint.TryParse(part[1..], out uint f) && f is >= 1 and <= 24 ? 0x6F + f : 0; if (key == 0) return null;
+        }
+        return (mods & 11) == 0 || (key == 0) != arrows ? null : (mods, key);
+    }
+}

@@ -6,7 +6,7 @@
   'use strict';
   const clamp = (v, lo, hi) => Math.min(Math.max(lo, hi), Math.max(lo, v)), mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const words = DATA.words, COST = DATA.parts, tuneOf = Object.fromEntries(DATA.tunes.map(t => [t.key, t])), variants = DATA.looks[0].variants;
+  const words = DATA.words, COST = DATA.parts, tuneOf = Object.fromEntries(DATA.tunes.map(t => [t.key, t]));
 
   // ---------- The world ----------
   const SW = 1120, SH = 630, EDGE = 8, RX = SW + 40, WW = RX + SW;   // one screen, its frame, where the right screen starts, both together
@@ -16,18 +16,17 @@
   const KEYS = Object.fromEntries(PARTS.map(p => [p, DATA.tunes.filter(t => t.part === p).map(t => t.key)]));
 
   // ---------- The choices ----------
-  const picture = wall => ['workbench', 'lean'].includes(wall) ? '' : `background-image:url('${Desk.pic(wall + '.jpg')}')`;
   const pics = (key, cls = '') => `<div class="m-opts ${cls}" role="radiogroup" aria-label="${tuneOf[key].name}">${tuneOf[key].options.map(([, name], i) => `<label class="m-opt" data-opt="${key}:${i}"><input class="sr" type="radio" name="m-${key}" data-key="${key}" data-i="${i}"><span class="m-pic" aria-hidden="true" data-mini="${key}:${i}"></span><span class="m-name">${name}${icon('check', 14)}</span></label>`).join('')}</div>`;
   const group = (key, inside) => `<section class="m-group"><h3>${tuneOf[key].name}</h3><p>${tuneOf[key].line}</p>${inside}</section>`;
   const toggle = key => `<div class="m-group"><button class="m-switch" role="switch" data-switch="${key}"><span><b>${tuneOf[key].name}</b><span>${tuneOf[key].line}</span></span><span class="m-knob"><i>${icon('check', 14)}</i></span></button></div>`;
   const tones = `<div class="m-tones" role="radiogroup" aria-label="${tuneOf.accent.name}">${tuneOf.accent.options.map(([v, name], i) => `<label class="m-tone" data-opt="accent:${i}"><input class="sr" type="radio" name="m-accent" data-key="accent" data-i="${i}"><i style="background:${v}">${icon('check', 14)}</i><span>${name}</span></label>`).join('')}</div>`;
   const PANEL = {
-    bar: pics('bar', 'two') + '<p class="m-fact"></p>',
+    bar: pics('bar', 'two') + '<p class="m-fact"></p>' + toggle('screens'),
     dock: pics('dock') + '<p class="m-fact"></p>',
     windows: group('corners', pics('corners')) + group('titles', pics('titles')),
-    colors: group('accent', tones) + toggle('glass'),
+    colors: group('accent', tones) + toggle('glass') + toggle('dark'),
     motion: group('motion', pics('motion')) + '<p class="m-fact"></p>',
-    wallpaper: `<section class="m-group" data-pictures><h3>Picture</h3><p></p><div class="m-opts" role="radiogroup" aria-label="Picture">${variants.map((v, i) => `<label class="m-opt" data-opt="variant:${i}"><input class="sr" type="radio" name="m-variant" data-variant="${v.id}"><span class="m-pic" aria-hidden="true" data-mini="variant:${i}"></span><span class="m-name">${v.name}${icon('check', 14)}</span></label>`).join('')}</div></section>` + toggle('moving') + '<p class="m-fact"></p>'
+    wallpaper: `<section class="m-group"><h3>${tuneOf.wall.name}</h3><p>${tuneOf.wall.line}</p><div class="m-opts m-walls" role="radiogroup" aria-label="Picture"></div></section>` + toggle('moving') + '<p class="m-fact"></p>'
   };
   // Which piece of a small desktop shows the difference: size of the box, width of the desktop behind it, and how that is shifted
   const CUT = {
@@ -36,10 +35,12 @@
     corners: (v, t) => ({ w: t ? 98 : 118, h: t ? 60 : 74, d: 2600, css: 'left:-418px;top:-256px', windows: true }),
     titles: (v, t) => ({ w: t ? 98 : 118, h: t ? 60 : 74, d: 700, css: 'left:-350px;top:-68px', windows: true }),
     motion: (v, t) => ({ w: t ? 132 : 158, h: t ? 78 : 92, d: 270, css: `left:-${t ? 104 : 88}px;top:-${t ? 42 : 36}px`, windows: true, second: true }),
-    variant: (v, t, i) => ({ w: t ? 92 : 106, h: t ? 52 : 60, d: t ? 93 : 107, css: 'left:0;top:0', keep: 'm-plain', look: variants[i] })
+    wall: (v, t) => ({ w: t ? 92 : 106, h: t ? 52 : 60, d: t ? 93 : 107, css: 'left:0;top:0', keep: 'm-plain', look: App.wallOf(v) })
   };
-  const accentOf = l => { const base = DATA.looks.find(x => x.id === l.id); return base.variants?.find(v => v.id === l.variant)?.accent ?? base.accent; };
-  const cap = s => s[0].toUpperCase() + s.slice(1), autoName = l => l.id === 'mywindows' ? 'As in Windows' : 'From the picture';
+  const accentOf = l => l.wall === 'own' && l.id === 'mywindows' ? App.state.own.accent : App.wallOf(l.wall).accent;
+  /** the pictures to choose from: the user's own first, then those of the app, then those the user has added */
+  const wallsNow = () => ['own', ...Object.keys(DATA.walls)];
+  const cap = s => s[0].toUpperCase() + s.slice(1), autoName = l => l.ownAccent ? 'As in Windows' : 'From the picture';
 
   function mount(map, { quick, moved }) {
     map.classList.add('m-map'); map.tabIndex = 0; map.dataset.at = '';
@@ -49,7 +50,7 @@
       <svg class="m-wires" aria-hidden="true">${PARTS.map(p => `<g data-p="${p}"><path class="shade"/><path class="wire"/><circle r="3.5"/></g>`).join('')}</svg>
       <div class="m-over">
         <i class="m-frame"></i><i class="m-frame"></i>
-        <span class="m-place"><span>${DATA.pc.screens[0].name}</span></span><span class="m-place"><span>${DATA.pc.screens[1].name}, main screen</span></span>
+        <span class="m-place"><span></span></span><span class="m-place"><span></span></span>
         <p class="m-hint">Drag to move, turn the wheel to zoom.</p>
         ${PARTS.map(p => `<button class="m-label" data-go="${p}"><span></span></button>`).join('')}
         ${PARTS.map(p => `<section class="m-panel" data-panel="${p}" aria-label="${NAMES[p]}" inert>${PANEL[p]}</section>`).join('')}
@@ -177,7 +178,7 @@
       const bars = $$('.bar', R).map(e => boxOf(e, R, RX)), dock = one('.dock'), term = one('.term'), model = one('.model'), logo = one('.logo'), slice = one('.model .side b'), second = boxOf($('.model', left.el), left.el, 0), low = l.bar === 'taskbar', round = l.corners * .58;
       geo = { bars, dock, term, model, logo, slice, second, low, mid };
       const set = (id, x, y, lower, boxes, none = false) => { Object.assign(parts[id].to, { x, y, low: lower ? 1 : 0 }); parts[id].boxes = boxes; parts[id].g.classList.toggle('none', none); };
-      set('wallpaper', 280, 236, false, [{ x: 0, y: 0, w: SW, h: SH }, { x: RX, y: 0, w: SW, h: SH }]);
+      set('wallpaper', 280, 250, false, [{ x: 0, y: 0, w: SW, h: SH }, { x: RX, y: 0, w: SW, h: SH }]);
       set('colors', logo.x + logo.w - 8, logo.y, false, [logo]);
       set('bar', low ? RX + 795 : l.bar === 'corners' ? bars[0].x + 12 : mid, low ? bars[0].y : l.bar === 'corners' ? bars[0].y : 0, low, bars.map(b => ({ ...b, r: l.bar === 'corners' ? 12 : l.bar === 'island' ? 9 : 0 })));
       set('motion', second.x + 24, second.y + second.h, true, [{ ...second, r: round }]);
@@ -246,7 +247,7 @@
     }
     function home(jump = false) { const was = at; if (at) pinned(parts[at]); turn(null); fly(HOME, jump); return was; }
     function setHot(id) { if (hot === id) return; hot = id; for (const p of all) { p.label.classList.toggle('hot', p.id === id); p.g.classList.toggle('hot', p.id === id); } if (!raf) place(false); }
-    function drift() { map.classList.remove('m-drift'); if (at === 'wallpaper' && App.look().moving) { void map.offsetWidth; map.classList.add('m-drift'); } }
+    function drift() { map.classList.remove('m-drift'); if (at === 'wallpaper' && App.moves(App.look())) { void map.offsetWidth; map.classList.add('m-drift'); } }
 
     // ---------- Drag, flick, wheel ----------
     const point = e => { const b = map.getBoundingClientRect(), k = b.width / MW; return { x: (e.clientX - b.left) / k, y: (e.clientY - b.top) / k }; };
@@ -285,10 +286,14 @@
     // ---------- The panels ----------
     function fill(id) {
       const l = App.look(), el = parts[id].panel, uses = App.cost().parts, tuned = App.state.tunes.accent ?? 'auto';
-      const pictures = $('[data-pictures]', el); if (pictures) { $('.m-opts', pictures).hidden = !l.variants; $('p', pictures).textContent = l.variants ? 'Each one brings its own colors.' : `“${words.wall[l.wall]}” comes with this look.`; for (const r of $$('[data-variant]', el)) r.checked = r.dataset.variant === l.variant; }
+      if (id === 'wallpaper') { // built again when the user has added or removed a picture
+        const list = $('.m-walls', el), all = wallsNow(), key = all.map(w => w + App.wallOf(w).name).join('|');
+        if (list.dataset.all !== key) { list.dataset.all = key; list.innerHTML = all.map(w => `<label class="m-opt" data-opt="wall:${w}"><input class="sr" type="radio" name="m-wall" data-wall="${w}"><span class="m-pic" aria-hidden="true" data-mini="wall:${w}"></span><span class="m-name"><span></span>${icon('check', 14)}</span>${App.wallOf(w).mine ? `<button class="m-drop" data-drop="${w}" aria-label="Remove this picture">${icon('close', 12)}</button>` : ''}</label>`).join('') + `<button class="m-add" data-add ${App.pick ? '' : 'disabled'}><span>${icon('plus', 22)}</span><b>Add yours</b></button>`; for (const n of $$('.m-name > span', list)) n.textContent = App.wallOf(n.closest('.m-opt').dataset.opt.slice(5)).name; }
+        for (const r of $$('[data-wall]', list)) r.checked = r.dataset.wall === l.wall;
+      }
       for (const pic of $$('[data-mini]', el)) {
-        const [key, i] = pic.dataset.mini.split(':'); if (key === 'variant' && !l.variants) continue;
-        const value = tuneOf[key]?.options[i][0], cut = CUT[key](value, tight, +i), look = { ...l, ...cut.look, ...(key === 'variant' ? {} : { [key]: value }) };
+        const [key, i] = pic.dataset.mini.split(':');
+        const value = key === 'wall' ? i : tuneOf[key].options[i][0], cut = CUT[key](value, tight), look = { ...l, ...cut.look, [key]: value };
         if (pic.desks && pic.tight === tight) { for (const d of pic.desks) d.update(look); continue; }
         pic.tight = tight; pic.style.cssText = `width:${cut.w}px;height:${cut.h}px`; const mini = css => `<span data-keep="${cut.keep ?? ''}" style="width:${cut.d}px;${css}"></span>`;
         pic.innerHTML = cut.ends ? `<span class="m-end">${mini('left:0;top:0')}</span><span class="m-end">${mini('right:0;top:0')}</span>` : mini(cut.css);
@@ -299,11 +304,11 @@
         if (key !== 'accent') continue; const base = accentOf(l); // the look's own color is there once, as the first choice
         if (value === 'auto') { r.nextElementSibling.style.background = base; r.parentNode.lastChild.textContent = autoName(l); } else r.parentNode.hidden = value === base;
       }
-      for (const s of $$('[data-switch]', el)) s.setAttribute('aria-checked', !!l[s.dataset.switch]);
+      for (const s of $$('[data-switch]', el)) { const k = s.dataset.switch; s.setAttribute('aria-checked', !!l[k]); s.parentNode.hidden = !App.tunes.some(t => t.key === k) || (k === 'moving' && l.wall !== 'own') || (k === 'screens' && l.bar === 'taskbar'); }
       const fact = $('.m-fact', el);
       if (id === 'bar' || id === 'dock') fact.textContent = uses.includes(COST.bars) ? `Bar and dock together: ${COST.bars.memory} MB, ${COST.bars.from}. This app draws them itself.` : 'The Windows taskbar needs nothing extra.';
       if (id === 'motion') fact.textContent = calm.matches ? 'Animations are off in your Windows settings, so nothing plays here.' : 'Point at a choice to see how a window flies on the canvas.';
-      if (id === 'wallpaper') fact.textContent = l.moving ? `${COST.wallpaper.name}, ${COST.wallpaper.memory} MB and ${COST.wallpaper.card}% of the graphics card, ${COST.wallpaper.from}.` : 'A still picture needs nothing extra.';
+      if (id === 'wallpaper') fact.textContent = App.moves(l) ? `Wallpaper Engine draws it: ${COST.wallpaper.memory} MB and ${COST.wallpaper.card}% of the graphics card, ${COST.wallpaper.from}.` : DATA.pc.engine && l.wall !== 'own' ? 'A still picture. Wallpaper Engine rests while it is there.' : 'A still picture needs nothing extra.';
     }
     // Motion is shown by doing it: a window flies to another place and back, as it will on the canvas
     const TIME = { soft: 420, quick: 130, off: 0 };
@@ -319,12 +324,13 @@
     let shown = {}; // what the map showed last, to see what is new
     function render(still = false) {
       if (map.hidden) return; measure(); if (!MW) return;
-      const l = App.look(), uses = App.cost().parts, mine = Object.keys(App.state.tunes), tone = App.state.tunes.accent, now = still || quick();
+      const l = App.look(), uses = App.cost().parts, mine = Object.keys(App.state.tunes), tone = App.state.tunes.accent, now = still || quick(), screens = DATA.pc.screens;
+      places[0].firstChild.textContent = screens.length > 1 ? (screens.find(s => !s.main) ?? screens[0]).name : 'A second screen, when there is one'; places[1].firstChild.textContent = (screens.find(s => s.main) ?? screens.at(-1)).name;
       map.classList.toggle('m-quick', now); left.update(l, still); right.update(l, still);
       const own = uses.includes(COST.bars), cost = s => s ? `<small>${s}</small>` : '', plain = s => `<span>${s}</span>`, MB = COST.bars.memory + ' MB';
       const lines = {
-        wallpaper: plain(`${words.wall[l.wall]}, ${words.moving[l.moving].toLowerCase()}`) + cost(l.moving && `${COST.wallpaper.memory} MB, ${COST.wallpaper.card}% of the card`),
-        colors: plain(tone && tone !== 'auto' ? tuneOf.accent.options.find(o => o[0] === tone)?.[1] ?? 'As in Windows' : autoName(l)) + plain(`Glass ${words.glass[l.glass].toLowerCase()}`),
+        wallpaper: plain(App.word('wall', l) + (App.moves(l) ? ', moving' : '')) + cost(App.moves(l) && `${COST.wallpaper.memory} MB, ${COST.wallpaper.card}% of the card`),
+        colors: plain(tone && tone !== 'auto' ? tuneOf.accent.options.find(o => o[0] === tone)?.[1] ?? 'As in Windows' : autoName(l)) + plain(`Glass ${words.glass[l.glass].toLowerCase()}, ${words.dark[l.dark].toLowerCase()} windows`),
         bar: plain(words.bar[l.bar]) + cost(own && l.bar !== 'taskbar' && (l.dock === 'none' ? MB : `Bar and dock, ${MB}`)),
         motion: plain(words.motion[l.motion]),
         windows: plain(`${words.corners[l.corners]} corners`) + plain(`${words.titles[l.titles]} title bars`),
@@ -336,18 +342,19 @@
         const p = parts[at], old = p.view; fill(at); p.view = viewOf(at); const same = Math.hypot(p.view.goal.x - old.goal.x, p.view.goal.y - old.goal.y) < 1 && Math.abs(p.view.goal.l - old.goal.l) < .001;
         if (p.mode === 'hand' && same) p.view = old; else { p.mode = p.mode === 'fly' && same ? 'fly' : 'pin'; goal = { ...p.view.goal }; hold = null; }
       } else if (MW !== shown.w || MH !== shown.h) goal = { ...HOME };
-      if (at === 'wallpaper' && l.moving !== shown.moving) drift();
+      if (at === 'wallpaper' && App.moves(l) !== shown.moving) drift();
       if (at === 'motion' && l.motion !== shown.motion && shown.motion) play($('.win', left.el), l.motion);
-      shown = { w: MW, h: MH, moving: l.moving, motion: l.motion };
+      shown = { w: MW, h: MH, moving: App.moves(l), motion: l.motion };
       now ? land() : wake();
     }
     new ResizeObserver(() => { if (map.clientWidth && (map.clientWidth !== MW || map.clientHeight !== MH)) render(true); }).observe(map);
 
     // ---------- Clicks and keys on the stage ----------
-    map.addEventListener('change', e => { const d = e.target.dataset; if (d.variant) App.setVariant(d.variant); else if (d.key) { App.tune(d.key, tuneOf[d.key].options[d.i][0]); if (d.key === 'motion') playOption(e.target.closest('.m-opt')); } });
+    map.addEventListener('change', e => { const d = e.target.dataset; if (d.wall) App.tune('wall', d.wall); else if (d.key) { App.tune(d.key, tuneOf[d.key].options[d.i][0]); if (d.key === 'motion') playOption(e.target.closest('.m-opt')); } });
     const inside = p => ($('input:checked', p.panel) ?? $('.m-switch', p.panel)).focus();
     map.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset, key = e.detail === 0;
+      if (d.drop) { e.preventDefault(); return App.removePicture?.(d.drop); } if ('add' in d) return App.pick?.();
       if (d.go) { go(d.go, key); if (key) inside(parts[d.go]); }
       else if ('home' in d) { const was = home(key); if (key && was) parts[was].label.focus(); }
       else if (d.switch) App.tune(d.switch, !App.look()[d.switch]);
@@ -364,7 +371,7 @@
       /** the element of one choice, to mark it: ('corners', 8), ('glass'), or a part */
       find(key, value) {
         if (!key) return at && parts[at].panel; const s = $(`[data-switch="${key}"]`); if (s) return s;
-        const i = key === 'variant' ? variants.findIndex(v => v.id === value) : tuneOf[key].options.findIndex(o => o[0] === value), opt = $(`[data-opt="${key}:${i}"]`);
+        const i = key === 'wall' ? value ?? App.look().wall : tuneOf[key].options.findIndex(o => o[0] === value), opt = $(`[data-opt="${key}:${i}"]`);
         return opt?.hidden ? $(`[data-opt="${key}:0"]`) : (opt && $('.m-pic', opt)) ?? opt ?? $(`[data-key="${key}"]`)?.closest('.m-opts, .m-tones');
       }
     };

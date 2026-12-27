@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using JarvisDesktop.Metering;
+using JarvisDesktop.Settings;
 
 namespace JarvisDesktop.App;
 
@@ -51,12 +53,47 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
             {
                 case "window": _window.Do(r.GetProperty("action").GetString()); break;
                 case "measure": Begin(); break;
+                case "pick": Pick(); break;
+                case "restorePoint": RestorePoint(); break;
+                case "folder": Process.Start(new ProcessStartInfo(AppContext.BaseDirectory) { UseShellExecute = true })?.Dispose(); break;
                 default: if (!Hub.Tell(Hub.Background, text)) { StartBackground(); if (!Hub.Tell(Hub.Background, text)) { Log.Write("The background part does not answer"); _window.Send("{\"why\":\"refused\",\"state\":{}}"); } } break;
             }
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { Log.Write("Refused a message of the page: " + e.Message); }
     }
 
+    // ---- a picture of the user. The page only asks for the dialog of Windows, it never names a file itself
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Dialog { public int Size; public nint Owner, Instance; public string Filter; public nint Custom; public int CustomLength, Index; public nint File; public int FileLength; public nint Title2; public int Title2Length; public string? Folder, Title; public int Flags; public short Offset, Extension; public string? Default; public nint Data, Hook; public string? Template; public nint Reserved; public int Reserved2, FlagsEx; }
+    [DllImport("comdlg32.dll", CharSet = CharSet.Unicode)] static extern bool GetOpenFileNameW(ref Dialog d);
+    void Pick()
+    {
+        const int Length = 2000; nint buffer = Marshal.AllocHGlobal(Length * 2); Marshal.WriteInt16(buffer, 0);
+        try
+        {
+            var d = new Dialog { Size = Marshal.SizeOf<Dialog>(), Owner = _window.Hwnd, Filter = "Pictures\0*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff\0\0", Index = 1, File = buffer, FileLength = Length, Title = "Choose a picture for your desktop", Folder = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Flags = 0x1000 | 0x800 | 0x4 | 0x8 | 0x80000 };
+            if (!GetOpenFileNameW(ref d)) { Say("picked"); return; } Add(Marshal.PtrToStringUni(buffer)!);
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+    void Add(string file)
+    {
+        Say("picking"); string done = Path.Combine(data, "added.json"); File.Delete(done);
+        Side(() => { using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { CreateNoWindow = true, ArgumentList = { "--picture", data, file } })!; p.WaitForExit(60000); return p.HasExited ? p.ExitCode : 9; }, code => { if (code == 0 && new Store(data).Read<string>("added.json") is { } id) Hub.Tell(Hub.Background, JsonSerializer.Serialize(new { cmd = "added", id })); else Say(code == 3 ? "tooSmall" : "noPicture"); });
+    }
+
+    /// <summary>Windows' own safety net. It needs an administrator, so Windows asks. The app itself never has these rights.</summary>
+    void RestorePoint()
+    {
+        Say("restoring"); Side(() =>
+        {
+            try { using var p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"try { Checkpoint-Computer -Description 'Before Jarvis Desktop' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; exit 0 } catch { exit 3 }\"") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }); if (p == null) return 9; p.WaitForExit(180000); return p.HasExited ? p.ExitCode : 9; }
+            catch (System.ComponentModel.Win32Exception) { return 5; }                                                                                              // the user said no
+        }, code => Say(code switch { 0 => "restored", 5 => "restoreNo", _ => "restoreOff" }));
+    }
+    void Side(Func<int> job, Action<int> then) => ThreadPool.UnsafeQueueUserWorkItem(_ => { int code; try { code = job(); } catch (Exception e) { Log.Write("On the side: " + e.Message); code = 9; } hub.Post(_ => then(code), null); }, null);
+    void Say(string why) => _window.Send(JsonSerializer.Serialize(new { why, state = new { } }, Json));
+
+    // ---- the meter
     void Begin()
     {
         if (_step > 0) return;

@@ -6,9 +6,6 @@
 .walls, .wall, .front { position: absolute; inset: 0; }
 .wall { background-size: cover; background-position: center; transition: opacity 380ms ease; }
 .wall.fresh { opacity: 0; }
-.w-forest { background-position: 30% 50%; }
-.w-workbench { background-color: #123137; background-image: linear-gradient(rgb(255 255 255 / .055) calc(var(--u) * 1.5), transparent 0), linear-gradient(90deg, rgb(255 255 255 / .055) calc(var(--u) * 1.5), transparent 0); background-size: calc(var(--u) * 60) calc(var(--u) * 60); }
-.w-lean { background: radial-gradient(circle at 78% 118%, #2c5562 0 calc(var(--u) * 620), #24434d calc(var(--u) * 621) calc(var(--u) * 900), transparent calc(var(--u) * 901)) #1b2529; }
 /* glass = a soft, darker copy of the picture. Without glass: a solid color. */
 .bar, .dock { position: absolute; display: flex; align-items: center; background: rgb(var(--tint)); }
 .glassy .bar, .glassy .dock { background: rgb(var(--tint) / .55); backdrop-filter: blur(calc(var(--u) * 16)) saturate(1.5) brightness(.82); }

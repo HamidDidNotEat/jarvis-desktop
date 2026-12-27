@@ -3,19 +3,21 @@
 (() => {
   if (!window.chrome?.webview) return;
   // The app answers every request with one message, also when it refuses. So the page never waits for nothing.
-  const send = m => chrome.webview.postMessage(m), S = App.state;
+  const send = m => chrome.webview.postMessage(m), S = App.state, chosen = () => ({ id: S.selected, variant: S.variant[S.selected] ?? null, tunes: { ...S.tunes } });
   if (window.Host) Host.window = action => send({ cmd: 'window', action });
-  App.apply = () => { if (!App.isActive()) send({ cmd: 'apply', look: { id: S.selected, variant: S.variant[S.selected] ?? null, tunes: { ...S.tunes } } }); };
+  App.apply = real => { if (!App.isActive()) send({ cmd: 'apply', look: chosen(), real: real === true }); };
   App.keep = () => { const l = App.active(); send({ cmd: 'keep', title: l.name + (l.variantName ? ', ' + l.variantName : '') }); };
   App.revert = () => send({ cmd: 'revert' });
   App.undoLast = () => { if (S.history.length) send({ cmd: 'undoLast' }); };
   App.putAllBack = () => send({ cmd: 'putAllBack' });
-  App.putBack = key => {
-    if (App.changes().length <= 1) return App.putAllBack();
-    const was = DATA.looks.find(l => l.id === 'mywindows'), values = { [key]: was[key] }; if (key === 'accent') values.on = was.on; send({ cmd: 'putBack', values });
-  };
+  App.putBack = key => { if (App.changes().length <= 1) return App.putAllBack(); send({ cmd: 'putBack', values: { [key]: App.original(key) } }); };
   App.measure = () => { if (!S.measuring) send({ cmd: 'measure' }); };
-  App.canvas = () => send({ cmd: 'canvas' });
+  App.canvas = () => send({ cmd: 'canvas' }); App.launcher = () => send({ cmd: 'launcher' });
+  App.plan = () => send({ cmd: 'plan', look: chosen() });
+  App.saveLook = name => send({ cmd: 'saveLook', look: chosen(), name }); App.deleteLook = id => { if (S.selected === id) { S.selected = 'monolith'; S.tunes = {}; } send({ cmd: 'deleteLook', id }); };
+  App.setReal = on => send({ cmd: 'real', on }); App.setSwitch = (name, on) => send({ cmd: 'switch', name, on }); App.setKey = (name, keys) => send({ cmd: 'key', name, keys }); App.sleepKeys = on => send({ cmd: 'sleepKeys', on });
+  App.pick = () => send({ cmd: 'pick' }); App.removePicture = id => { if (S.tunes.wall === id) delete S.tunes.wall; send({ cmd: 'removePicture', id }); };
+  App.restorePoint = () => send({ cmd: 'restorePoint' }); App.openFolder = () => send({ cmd: 'folder' }); App.goodbye = () => send({ cmd: 'goodbye' });
 
   /** The measured numbers replace the ones that came with the app. */
   const ALONE = DATA.parts.app.memory;                                              // the background part without bar and dock
@@ -27,6 +29,20 @@
     if (m.parts.app && drawn) { Object.assign(P.bars, { memory: Math.max(1, Math.round(m.parts.app.memory) - ALONE), cpu: m.parts.app.cpu, from: 'measured just now' }); Object.assign(P.app, { memory: ALONE, cpu: 0 }); }
     S.window = m.parts.window ? { memory: Math.round(m.parts.window.memory), cpu: m.parts.window.cpu } : null; S.whole = { memory: m.memoryInUseGB, card: m.card };
   };
-  chrome.webview.addEventListener('message', ({ data }) => { Object.assign(S, data.state); if (data.measured) take(data.measured); App.emit(data.why); });
+  /** This PC as it really is: screens, memory, the user's own pictures and looks, the switches. */
+  const learn = f => {
+    Object.assign(DATA.pc, f.pc); Object.assign(S.own, f.own); S.app = f.app; S.mine = f.mine; S.changes = f.changes; S.refused = f.refused;
+    for (const [id, w] of Object.entries(DATA.walls)) if (w.mine) delete DATA.walls[id];
+    for (const w of f.walls) { const src = w.src && 'https://pictures.jarvis-desktop.example/' + w.src; if (w.id === 'own') Object.assign(DATA.own, w, { src: src || 'saturn.jpg' }); else DATA.walls[w.id] = { ...w, src, mine: true }; }
+    if (!DATA.pc.terminal) Object.assign(DATA.tunes.find(t => t.key === 'titles'), { line: 'Windows Terminal is not installed here. Only it can hide its title bar.' });
+    if (S.selected !== 'monolith' && !App.looks.some(l => l.id === S.selected)) { S.selected = 'monolith'; S.tunes = {}; }
+  };
+  let first = true;
+  chrome.webview.addEventListener('message', ({ data }) => {
+    Object.assign(S, data.state); if (data.facts) learn(data.facts); if (data.measured) take(data.measured); if (data.plan) S.plan = data.plan;
+    if (data.why === 'saved') { S.selected = data.facts.id; S.tunes = {}; } if (data.why === 'added') S.tunes.wall = data.facts.id;
+    if (first && data.why === 'ready') { first = false; if (S.active.id !== 'mywindows') { S.selected = S.active.id; if (S.active.variant) S.variant[S.active.id] = S.active.variant; S.tunes = { ...S.active.tunes }; } }       // the window opens with the look that is in use
+    App.emit(data.why);
+  });
   send({ cmd: 'ready' });
 })();

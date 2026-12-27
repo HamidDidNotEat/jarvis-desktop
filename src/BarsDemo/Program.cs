@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using JarvisDesktop.Bars;
 using JarvisDesktop.Canvas;
 
+// bars-demo --launcher dir [--type "text"] [--at 0.5]   the launcher as a picture, also in the middle of opening. Nothing is seen on the screen
 // bars-demo --behave canvas-demo.exe       does the dock follow windows, does everything step aside and come back. Nothing is seen on the screen
 // bars-demo --visible dir [--cover canvas-demo.exe]    12 seconds on the real screen. Stops when somebody uses the PC. Only bar and dock are photographed
 // bars-demo --together file.bmp --windows canvas-demo.exe   everything on one picture: wallpaper, all windows, bar, dock
@@ -29,6 +30,8 @@ static class Program
         if (Opt("visible") is { } shots) return Visible.Run(shots, Opt("look") ?? "island float", Opt("colors") ?? "9DBD94 10200C 182C0F", Opt("cover"));
         if (a.Contains("--time")) { var t = Stopwatch.StartNew(); void Lap(string what) { Console.WriteLine($"{t.ElapsedMilliseconds,6} ms  {what}"); t.Restart(); } Ready(); Lap("drawing"); Ink.Measure("17:32", new("Segoe UI Variable Display", 700, 28)); Lap("first text"); Glass.Take(); Lap("glass"); Apps.Pinned(); Lap("pinned apps"); var n = new Net(() => { }); Lap("network"); var d = new Desktops(() => { }); Lap("desktops"); var s = new Sound(() => { }); Lap("sound"); var m = new Media(() => { }); Lap("music"); Paper p; (p = new Paper(900, 60)).Draw(x => { foreach (string i in Icons.All.Keys) x.Icon(i, 5, 5, 25, 0xFFFFFFFF); }); Lap("all icons drawn"); return 0; }
         if (a.Contains("--icons")) return Bars.Helper(a[1], int.Parse(a[2]));
+        if (a.Contains("--apps")) return Bars.ListPrograms(a[1], int.Parse(a[2]));
+        if (Opt("launcher") is { } where) return Show.Launcher(where, Opt("wall"), Opt("colors") ?? "9DBD94 10200C 182C0F", Opt("type") ?? "", double.Parse(Opt("at") ?? "1", System.Globalization.CultureInfo.InvariantCulture));
         if (Opt("picture") is { } to) return Show.Picture(to, Opt("look") ?? "island float", Opt("wall"), Opt("colors") ?? "9DBD94 10200C 182C0F");
         return 1;
     }
@@ -96,6 +99,16 @@ static class Show
     public static void Pump(int ms) { for (var t = Stopwatch.StartNew(); t.ElapsedMilliseconds < ms; Thread.Sleep(3)) while (Native.PeekMessage(out var m, 0, 0, 0, 1)) { Native.TranslateMessage(ref m); Native.DispatchMessage(ref m); } }
     public static Process? Helper(string arguments) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments) { CreateNoWindow = true });
     public static Style Style(string look, string colors) { var l = look.Split(' '); var c = colors.Split(' ').Select(x => Convert.ToUInt32(x, 16)).ToArray(); return new(l[0], l[1], !look.Contains("solid"), c[0], c[1], c[2], .16); }
+
+    public static int Launcher(string folder, string? wall, string colors, string text, double at)
+    {
+        Directory.CreateDirectory(folder); var log = new List<string>(); using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Helper, Hidden = true, Only = _ => false, Log = log.Add }); bars.Show(Style("island float", colors), own: true); Pump(200); var l = bars.Launcher!; var t = Stopwatch.StartNew(); while (l.Busy && t.ElapsedMilliseconds < 45000) Pump(100); Console.WriteLine($"list of programs ready after {t.ElapsedMilliseconds} ms");
+        var s = bars.Screen; using var all = new Paper(s.Width, s.Height); if (wall != null) { using var f = File.OpenRead(wall); f.Position = 54; var line = new byte[s.Width * 4]; for (int y = 0; y < s.Height; y++) { f.ReadExactly(line); line.CopyTo(all.Pixels[((s.Height - 1 - y) * s.Width * 4)..]); } bars.Pretend(new Glass(all.Pixels, s.Left, s.Top, s.Width, s.Height, 8)); }
+        t.Restart(); bars.Launch(bars.Stages[0]); long opened = t.ElapsedMilliseconds; Pump(700); t.Restart(); if (text.Length > 0) l.Try(text); long found = t.ElapsedMilliseconds; Pump(600); Console.WriteLine($"opened in {opened} ms, {l.Results.Count} lines, search took {found} ms: " + string.Join(", ", l.Results.Take(7).Select(r => text.StartsWith('/') ? r.Kind.ToString() : $"{r.Name} ({r.About})")));
+        var p = l.Paper!; using var drop = new Paper(p.Width, p.Height); if (at < 1) { t.Restart(); for (int i = 0; i < 50; i++) Water.Fill(drop.Pixels, p.Pixels, p.Width, p.Height, p.Width * .5, p.Height * .8, at); Console.WriteLine($"one picture of the drop: {t.Elapsed.TotalMilliseconds / 50:0.00} ms for {p.Width} x {p.Height}"); }
+        foreach (var x in bars.Sheets) if (x.Paper is { } q && x.In > .5) AlphaBlend(all.Dc, x.Place.Left - s.Left, x.Place.Top - s.Top, q.Width, q.Height, x == l && at < 1 ? drop.Dc : q.Dc, 0, 0, q.Width, q.Height, 0x01FF0000);
+        Bmp.Save(all, Path.Combine(folder, "launcher.bmp")); l.Press(0x1B); Pump(500); Console.WriteLine($"closed: {!l.IsOpen}, dock back: {bars.Pieces.Dock!.In == 1}"); foreach (string x in log) Console.WriteLine("  " + x); return log.Count;
+    }
 
     [DllImport("user32.dll")] static extern nint SendMessage(nint h, uint m, nint w, nint l);
     /// <summary>A mouse message to one piece, at this part of its width and height.</summary>
@@ -184,9 +197,9 @@ static class Together
         try
         {
             int n = 0; foreach (var (x, y, w, h) in new[] { (300, 160, 1300, 860), (900, 300, 1100, 700), (120, 90, 1700, 1100), (700, 420, 820, 560), (200, 200, 1500, 900) }) { var p = Process.Start(new ProcessStartInfo(exe, $"--window {++n} {x} {y} {w} {h} --cloaked") { RedirectStandardOutput = true, RedirectStandardInput = true, CreateNoWindow = true })!; p.StandardOutput.ReadLine(); ids.Add((uint)p.Id); made.Add(p); }
-            view.Opened += () => bars.CanvasOpen = true; bars.Show(Show.Style(look, colors)); Show.Pump(900); view.Options = view.Options with { Room = bars.Room }; view.Toggle(); Show.Pump(500); var s = bars.Screen; using var all = new Paper(s.Width, s.Height); nint main = 0;
+            view.Opened += () => bars.CanvasOpen = true; bars.Show(Show.Style(look, colors)); Show.Pump(900); view.Options = view.Options with { Room = bars.RoomOn }; view.Toggle(); Show.Pump(500); var s = bars.Screen; using var all = new Paper(s.Width, s.Height); nint main = 0;
             Native.EnumWindows((h, _) => { Native.GetWindowThreadProcessId(h, out uint pid); if (pid == Environment.ProcessId && Native.ClassOf(h) == "JarvisDesktop.Canvas" && Native.GetWindowRect(h, out var r) && r.Left == s.Left) main = h; return true; }, 0); PrintWindow(main, all.Dc, 2);
-            foreach (var x in bars.Sheets) if (x.Paper is { } p && x.In > .5) AlphaBlend(all.Dc, x.Place.Left - s.Left, x.Place.Top - s.Top, p.Width, p.Height, p.Dc, 0, 0, p.Width, p.Height, 0x01FF0000); Bmp.Save(all, file); Console.WriteLine($"room {bars.Room}, {view.Stats.Windows} windows, missing on the bar: " + string.Join(", ", bars.Sheets.OfType<Strip>().SelectMany(x => x.Missing())));
+            foreach (var x in bars.Sheets) if (x.Paper is { } p && x.In > .5) AlphaBlend(all.Dc, x.Place.Left - s.Left, x.Place.Top - s.Top, p.Width, p.Height, p.Dc, 0, 0, p.Width, p.Height, 0x01FF0000); Bmp.Save(all, file); Console.WriteLine($"room {bars.RoomOn(bars.Stages[0].Monitor)}, {view.Stats.Windows} windows, missing on the bar: " + string.Join(", ", bars.Sheets.OfType<Strip>().SelectMany(x => x.Missing())));
         }
         finally { view.Dispose(); foreach (var p in made) { try { p.Kill(); } catch (InvalidOperationException) { } } }
         return 0;

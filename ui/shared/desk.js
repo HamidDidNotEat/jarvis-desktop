@@ -5,7 +5,8 @@
   const time = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const day = () => new Date().toLocaleDateString('en-GB', { weekday: 'long' }), date = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const base = document.currentScript.src.replace(/desk\.js.*$/, ''), pic = f => (window.IMG?.[f]) ?? `${base}img/${f}`;
-  const wall = l => ['workbench', 'lean'].includes(l.wall) ? '' : `background-image:url("${pic(l.wall + '.jpg')}")`;
+  /** the address of a wallpaper: one of the app, or one of the user */
+  const src = id => { const w = id === 'own' ? DATA.own : DATA.walls[id] ?? DATA.own; return !w.src ? pic(id + '.jpg') : w.src.startsWith('https:') ? w.src : pic(w.src); }, wall = l => `background-image:url("${src(l.wall)}")`;
   const app = a => `<span class="app${DATA.open.includes(a) ? ' open' : ''}${DATA.active === a ? ' active' : ''}"><img src="${pic('app-' + a + '.png')}" alt="" draggable="false"></span>`;
   const clock = `<b class="d-time">${time()}</b><span class="d-date"><i>${day()}</i><i>${date()}</i></span>`, dots = `<span class="dots"><i></i><i class="on"></i><i></i><i></i></span>`;
   const bars = {
@@ -23,13 +24,13 @@
   const vars = l => `--accent:${l.accent};--on:${l.on};--tint:${l.tint};--corner:${l.corners};`;
   const cls = l => `desk${l.glass ? ' glassy' : ''} t-${l.titles}`;
   const front = (l, o) => (o.windows ? term(l) + model(l) : '') + (bars[l.bar] ?? bars.taskbar)() + dock(l);
-  const key = l => [l.bar, l.dock, l.titles, l.glass].join('|');
+  const key = l => [l.bar, l.dock, l.titles, l.glass, l.screens].join('|');
   window.Desk = {
-    time, pic,
+    time, pic, src,
     /** opts.windows: draw two example windows (default true). opts.second: the second screen, without bar and dock */
     mount(el, look, opts = {}) {
       const o = { windows: true, second: false, ...opts }; let last = look;
-      const inner = l => o.second ? (o.windows ? model(l) : '') : front(l, o);
+      const inner = l => o.second ? (o.windows ? model(l) : '') + (l.bar === 'taskbar' || l.screens ? bars[l.bar]() : '') : front(l, o);
       el.className = cls(look) + (el.dataset.keep ? ' ' + el.dataset.keep : ''); el.style.cssText += ';' + vars(look);
       el.innerHTML = `<div class="desk-in"><div class="walls" data-part="wallpaper"><div class="wall w-${look.wall}" style='${wall(look)}'></div></div><div class="front">${inner(look)}</div></div>`;
       const walls = el.querySelector('.walls'), frontEl = el.querySelector('.front');

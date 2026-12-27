@@ -103,7 +103,7 @@ public sealed unsafe class Paper : IDisposable
     public void Text(string text, Font font, Box b, uint color, Side side = Side.Left)
     {
         if (text.Length == 0) return; var f = Ink.Format(font); ((delegate* unmanaged<void*, int, int>)Table(f)[3])(f, side switch { Side.Left => 0, Side.Right => 1, _ => 2 });
-        fixed (char* s = text) ((delegate* unmanaged<void*, char*, uint, void*, Box*, void*, int, int, void>)Table(_t)[27])(_t, s, (uint)text.Length, f, &b, Brush(color), 0, 0);
+        fixed (char* s = text) ((delegate* unmanaged<void*, char*, uint, void*, Box*, void*, int, int, void>)Table(_t)[27])(_t, s, (uint)text.Length, f, &b, Brush(color), 4, 0);   // 4 = emoji in color
     }
     public void Dispose() { SelectObject(Dc, _old); DeleteObject(_map); DeleteDC(Dc); }
 }
