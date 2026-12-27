@@ -32,7 +32,7 @@ public sealed class Bars : IDisposable
     const string Class = "JarvisDesktop.Bars"; const uint Run = 0x8001, Jobs = 0x8002; const nuint TickTimer = 1, LookTimer = 2, FollowTimer = 3, ScreenTimer = 4, TagTimer = 5, GlassTimer = 6;
     static Bars? _one; static readonly WndProc Proc = Dispatch; static readonly ConcurrentQueue<Action> Queue = new(); static readonly uint ShellMessage = RegisterWindowMessage("SHELLHOOK");
 
-    readonly BarsOptions _o; readonly nint _hwnd; readonly Event _event; readonly List<nint> _hooks = []; nint _moves; uint _movesOf; Bar? _bar; Dock? _dock; Edge? _edge; Tag? _tagUp, _tagDown; Menu? _menuUp, _menuDown; Style? _style; bool _called, _canvas; long _soon = long.MaxValue; (string Text, POINT At)? _later; nint _monitor;
+    readonly BarsOptions _o; readonly nint _hwnd; readonly Event _event; readonly List<nint> _hooks = []; nint _moves; uint _movesOf; Bar? _bar; Dock? _dock; Edge? _edge; Tag? _tagUp, _tagDown; Menu? _menuUp, _menuDown; Style? _style; bool _called, _canvas, _present; long _soon = long.MaxValue; (string Text, POINT At)? _later; nint _monitor;
 
     internal Style Style => _style!; internal Glass? Glass { get; private set; } internal IconStore Icons { get; } internal RECT Screen { get; private set; } internal RECT Work { get; private set; }
     /// <summary>One unit of the design in pixels: the look was measured on a screen that is 1920 wide.</summary>
@@ -52,6 +52,9 @@ public sealed class Bars : IDisposable
     internal void OpenWindow() => _o.OpenWindow(); internal void AllWindows() => _o.AllWindows();
     /// <summary>The view of all windows is open: then nothing covers the dock.</summary>
     public bool CanvasOpen { set { if (_canvas == value) return; _canvas = value; if (_style != null) Look(); } }
+
+    /// <summary>True while the user is asked "Keep this look?": then bar and dock are in view above everything, so that there is something to judge.</summary>
+    public bool Present { set { if (_present == value) return; _present = value; if (_style != null) Look(); } }
 
     public void Show(Style style)
     {
@@ -88,9 +91,9 @@ public sealed class Bars : IDisposable
         KillTimer(_hwnd, LookTimer); _soon = long.MaxValue; if (_style == null) return;
         nint front = GetForegroundWindow(); var windows = WindowList.Read(_o.Only); var first = windows.FirstOrDefault(w => w.Handle == front); bool full = FullScreen(front); Follow(front);
         bool large = first is { Minimized: false } && first.Monitor == _monitor && IsZoomed(front);                 // a maximized window needs the upper edge for its own title bar
-        _bar?.Come(!full && (_canvas || !large)); _bar?.Title(first?.Title ?? "");
+        _bar?.Come(!full && (_canvas || _present || !large)); _bar?.Title(first?.Title ?? "");
         if (_dock == null) return; _dock.Update(windows, front); if (_called && !Near()) _called = false; if (_called) Soon(300); var d = _dock.Place;
-        bool covered = windows.Any(w => !w.Minimized && w.Place.Left < d.Right && w.Place.Right > d.Left && w.Place.Top < d.Bottom && w.Place.Bottom > d.Top); _dock.Come(!full && (_canvas || !covered || _called || _dock.MouseInside || _menuUp?.IsOpen == true)); _edge?.Come(!full);
+        bool covered = windows.Any(w => !w.Minimized && w.Place.Left < d.Right && w.Place.Right > d.Left && w.Place.Top < d.Bottom && w.Place.Bottom > d.Top); _dock.Come(!full && (_canvas || _present || !covered || _called || _dock.MouseInside || _menuUp?.IsOpen == true)); _edge?.Come(!full);
     }
     /// <summary>The mouse is on the dock or between the dock and the edge of the screen.</summary>
     bool Near() { GetCursorPos(out var p); var d = _dock!.Place; int more = (int)(20 * Unit); return p.X >= Math.Min(d.Left, _style!.Dock == "side" ? Screen.Left : d.Left) - more && p.X < d.Right + more && p.Y >= d.Top - more && p.Y < Math.Max(d.Bottom, Screen.Bottom) + more; }

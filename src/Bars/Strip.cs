@@ -54,6 +54,8 @@ sealed class Strip(Bars all, Shape shape, Side side, List<Part> left, List<Part>
     protected override void MouseLeft() { _over = null; Refresh(); all.Tip(null, default, false, this); }
     protected override void Clicked(int button, int x, int y) { var p = At(x); if (button == 0) p?.Click?.Invoke(); else if (button == 2) p?.Middle?.Invoke(); all.Tip(null, default, false, this); }
     protected override void Wheel(int steps, int x, int y) => At(x)?.Wheel?.Invoke(steps);
+    /// <summary>For tests: what is at this place.</summary>
+    public string? TipAt(int x) => At(x)?.Tip?.Invoke();
     /// <summary>Where a menu or a name tag for this part belongs: the middle of the part, and the lower edge of the bar.</summary>
     public POINT Spot(Part p) => new() { X = Place.Left + (int)p.Place.CenterX, Y = Place.Bottom + (int)U(8) };
     public override void Dispose() { base.Dispose(); _glass?.Dispose(); _glass = null; }

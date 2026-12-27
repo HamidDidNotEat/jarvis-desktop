@@ -3,6 +3,9 @@ using System.Runtime.InteropServices;
 using JarvisDesktop.Bars;
 using JarvisDesktop.Canvas;
 
+// bars-demo --behave canvas-demo.exe       does the dock follow windows, does everything step aside and come back. Nothing is seen on the screen
+// bars-demo --visible dir [--cover canvas-demo.exe]    12 seconds on the real screen. Stops when somebody uses the PC. Only bar and dock are photographed
+// bars-demo --cycle          the same things again and again: the memory must not grow
 // bars-demo --facts          what the bar and the dock know about this PC. Only numbers and lengths, no names
 // bars-demo --picture dir --look "island float" [--wall file.bmp] [--colors "accent on tint"]   bar and dock on a wallpaper, nothing is seen on the screen
 static class Program
@@ -16,6 +19,9 @@ static class Program
         if (a.Contains("--facts")) return Facts();
         if (a.Contains("--weigh")) return Weigh();
         if (a.Contains("--music")) return Music();
+        if (a.Contains("--cycle")) return Cycle();
+        if (Opt("behave") is { } windows) return Behave.Run(windows);
+        if (Opt("visible") is { } shots) return Visible.Run(shots, Opt("look") ?? "island float", Opt("colors") ?? "9DBD94 10200C 182C0F", Opt("cover"));
         if (a.Contains("--time")) { var t = Stopwatch.StartNew(); void Lap(string what) { Console.WriteLine($"{t.ElapsedMilliseconds,6} ms  {what}"); t.Restart(); } Ready(); Lap("drawing"); Ink.Measure("17:32", new("Segoe UI Variable Display", 700, 28)); Lap("first text"); Glass.Take(); Lap("glass"); Apps.Pinned(); Lap("pinned apps"); var n = new Net(() => { }); Lap("network"); var d = new Desktops(() => { }); Lap("desktops"); var s = new Sound(() => { }); Lap("sound"); var m = new Media(() => { }); Lap("music"); Paper p; (p = new Paper(900, 60)).Draw(x => { foreach (string i in Icons.All.Keys) x.Icon(i, 5, 5, 25, 0xFFFFFFFF); }); Lap("all icons drawn"); return 0; }
         if (a.Contains("--icons")) return Bars.Helper(a[1], int.Parse(a[2]));
         if (Opt("picture") is { } to) return Show.Picture(to, Opt("look") ?? "island float", Opt("wall"), Opt("colors") ?? "9DBD94 10200C 182C0F");
@@ -29,9 +35,20 @@ static class Program
         m = new Media(Say); while (t.ElapsedMilliseconds < 14000) Thread.Sleep(100); Say(); var u = Stopwatch.StartNew(); m.Dispose(); Console.WriteLine($"closed in {u.ElapsedMilliseconds} ms"); return 0;
     }
     static unsafe void Ready() => _ = Ink.Target;
+    /// <summary>Does the same things again and again: nothing may grow.</summary>
+    static int Cycle()
+    {
+        void Round(string what, Action job) { var line = new List<double> { Memory() }; for (int i = 0; i < 5; i++) { job(); Show.Pump(30); GC.Collect(); GC.WaitForPendingFinalizers(); line.Add(Memory()); } Console.WriteLine($"{what,-22} {string.Join("  ", line)}"); }
+        Round("pinned apps", () => Apps.Pinned()); Round("glass", () => Glass.Take()); Round("drawing", () => { using var p = new Paper(900, 60); p.Draw(d => { d.Text("17:32", new("Segoe UI Variable Display", 700, 28), Box.At(0, 0, 200, 60), 0xFFFFFFFF); d.Icon("wifi", 300, 10, 25, 0xFFFFFFFF); }); Ink.Close(); });
+        Round("sound", () => { var s = new Sound(() => { }); Show.Pump(100); s.Dispose(); }); Round("music", () => { var s = new Media(() => { }); Show.Pump(200); s.Dispose(); }); Round("network", () => { var s = new Net(() => { }); Show.Pump(50); s.Dispose(); }); Round("desktops", () => { var s = new Desktops(() => { }); Show.Pump(30); s.Dispose(); });
+        string Loaded(string n) => Process.GetCurrentProcess().Modules.Cast<ProcessModule>().Any(m => m.ModuleName.StartsWith(n, StringComparison.OrdinalIgnoreCase)) ? "yes" : "no"; void Who(string when) => Console.WriteLine($"   {when}: warp {Loaded("D3D10Warp")}, d3d11 {Loaded("d3d11")}, rivatuner {Loaded("RTSS")}, threads {Process.GetCurrentProcess().Threads.Count}, {Memory()} MB");
+        Who("before pictures"); var dots = new byte[48 * 48 * 4]; Round("picture shown", () => { using var p = new Paper(900, 60); using var q = new Picture(dots, 48, 48); p.Draw(d => d.Show(q, Box.At(3, 3, 48, 48))); }); Who("after"); Round("picture as brush", () => { using var p = new Paper(900, 60); using var q = new Picture(dots, 48, 48); p.Draw(d => d.Fill(Box.At(3, 3, 400, 48), 20, q, Box.At(0, 0, 500, 60))); }); Who("after");
+        Sheet.Hidden = true; Round("window", () => { using var e = new Edge(() => { }); e.At(new() { Right = 400, Bottom = 2 }); }); Who("after");
+        using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Hidden = true, Log = Console.WriteLine }); Who("bars made"); var on = Show.Style("island float", "9DBD94 10200C 182C0F"); Round("bar and dock", () => { bars.Show(on); Show.Pump(500); bars.Show(on with { Bar = "taskbar", Dock = "none" }); }); return 0;
+    }
     static int Weigh()
     {
-        nint me = Process.GetCurrentProcess().Handle; void Say(string what) => Console.WriteLine($"{what,-34}{Memory(),6} MB, {Process.GetCurrentProcess().Modules.Count} files loaded, drawing objects {GetGuiResources(me, 0)}");
+        const nint me = -1; void Say(string what) => Console.WriteLine($"{what,-34}{Memory(),6} MB, {Process.GetCurrentProcess().Modules.Count} files loaded, drawing objects {GetGuiResources(me, 0)}");
         Say("start"); var windows = WindowList.Read(); Say("list of windows"); foreach (var w in windows) Apps.Of(w.Handle, w.Title); Say("programs of the windows"); var pins = Apps.Pinned(); Say("pinned apps");
         Ready(); Say("drawing ready"); using (var p = new Paper(900, 60)) { p.Draw(d => { d.Text("17:32", new("Segoe UI Variable Display", 700, 28), Box.At(0, 0, 200, 60), 0xFFFFFFFF); d.Icon("wifi", 300, 10, 25, 0xFFFFFFFF); }); } Say("one drawing with text");
         for (int r = 0; r < 3; r++) { foreach (var p in pins) for (int i = 0; i < 10; i++) Apps.IconPixels(p.Target, 49, out _, out _); Say("icons, round " + (r + 1)); }
@@ -39,7 +56,7 @@ static class Program
     }
     static int Facts()
     {
-        Console.WriteLine($"start: {Memory()} MB private"); int changes = 0, songs = 0; var t = Stopwatch.StartNew(); nint me = Process.GetCurrentProcess().Handle;
+        Console.WriteLine($"start: {Memory()} MB private"); int changes = 0, songs = 0; var t = Stopwatch.StartNew(); const nint me = -1;
         using var sound = new Sound(() => changes++); using var media = new Media(() => songs++); using var net = new Net(() => { }); using var desks = new Desktops(() => { }); var load = new Load();
         Thread.Sleep(1500); load.Read(); Console.WriteLine($"sound: there {sound.Available}, volume {sound.Volume}, muted {sound.Muted}, news {changes}"); Console.WriteLine($"music: playing {media.Playing}, title {media.Title.Length} letters, artist {media.Artist.Length}, cover {media.Cover?.Length ?? 0} bytes, news {songs}");
         Console.WriteLine($"network: {net.Link}; desktops: {desks.Count}, in front {desks.Current}; processor {load.Percent}%   ({Memory()} MB)");
@@ -77,5 +94,66 @@ static class Show
         if (look.Contains("tips")) { var (b, d) = bars.Pieces; if (d != null) Poke(d, .3, .5, 0x200); if (b != null) Poke(b.Sheets.Last(), .75, .5, 0x200); Pump(900); } if (look.Contains("menu")) { var (b, d) = bars.Pieces; if (d != null) Poke(d, .5, .5, 0x205); if (b != null) Poke(b.Sheets.Last(), .97, .5, 0x202); Pump(500); foreach (var m in bars.Sheets.Where(x => x.GetType().Name == "Menu")) Poke(m, .5, .75, 0x200); Pump(100); }
         foreach (var x in bars.Sheets) if (x.Paper is { } p && x.In > .5) AlphaBlend(all.Dc, x.Place.Left - s.Left, x.Place.Top - s.Top, p.Width, p.Height, p.Dc, 0, 0, p.Width, p.Height, 0x01FF0000);
         Bmp.Save(all, Path.Combine(folder, look.Replace(' ', '-') + ".bmp")); Console.WriteLine($"{look}: built in {built} ms, icons after {ready} ms, " + string.Join(", ", bars.Sheets.Select(x => $"{x.GetType().Name} {x.Place.Width}x{x.Place.Height} in {x.In}"))); foreach (string l in log) Console.WriteLine("  " + l); return log.Count;
+    }
+}
+
+/// <summary>Bar and dock with invisible test windows: what is open, what covers the dock, menus by mouse and keyboard, no leftovers.</summary>
+static class Behave
+{
+    [DllImport("user32.dll")] static extern nint SendMessage(nint h, uint m, nint w, nint l); [DllImport("user32.dll")] static extern int GetGuiResources(nint process, int kind);
+    static int _wrong; static void Check(string what, bool ok) { Console.WriteLine($"  {(ok ? "ok   " : "WRONG")} {what}"); if (!ok) _wrong++; }
+
+    public static int Run(string exe)
+    {
+        var log = new List<string>(); var ids = new HashSet<uint>(); int windowOpened = 0, canvas = 0; const nint me = -1;
+        (Process P, nint H) Window(int n, int x, int y, int w, int h) { var p = Process.Start(new ProcessStartInfo(exe, $"--window {n} {x} {y} {w} {h} --cloaked") { RedirectStandardOutput = true, RedirectStandardInput = true, CreateNoWindow = true })!; ids.Add((uint)p.Id); return (p, nint.Parse(p.StandardOutput.ReadLine()!)); }
+        var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Hidden = true, Only = ids.Contains, Log = log.Add, OpenWindow = () => windowOpened++, AllWindows = () => canvas++ }); var made = new List<Process>();
+        void Look() { bars.Soon(5); Show.Pump(450); }
+        try
+        {
+            bars.Show(Show.Style("island float", "9DBD94 10200C 182C0F")); Show.Pump(500); var (bar, dock) = bars.Pieces; int pins = dock!.Count; Check("bar and dock are in view", dock.In == 1 && bar!.Sheets.All(s => s.In == 1)); Check($"{pins} pinned apps, none of them open", pins > 0 && dock.Open == 0);
+            var one = Window(1, 200, 200, 900, 600); made.Add(one.P); Look(); Check("a new window: one more app in the dock", dock.Count == pins + 1 && dock.Open == 1); Check("it does not touch the dock: the dock stays", dock.In == 1);
+            var two = Window(2, 300, 250, 900, 600); made.Add(two.P); Look(); Check("a second window of the same program: no new icon", dock.Count == pins + 1 && dock.Open == 1);
+            Native.SetWindowPos(one.H, 0, 700, 700, 1200, 740, 0x14); Look(); Check("a window covers the dock: the dock goes away", dock.In == 0); Check("the bar stays", bar!.Sheets.All(s => s.In == 1));
+            bars.CanvasOpen = true; Show.Pump(400); Check("view of all windows: the dock is there", dock.In == 1); bars.CanvasOpen = false; Show.Pump(400); Check("and away again", dock.In == 0);
+            Native.ShowWindow(one.H, 6); Look(); Check("the window is minimized: the dock comes back", dock.In == 1 && dock.Open == 1);
+            var s = bar!.Sheets.First(); Poke(s, 25, 0x202); Show.Pump(50); Check("click on the left icon opens our window", windowOpened == 1); Check("a click on the dot of this desktop shows all windows", Dot(s) && canvas == 1); Poke(s, s.Place.Width - 30, 0x202); Show.Pump(400); Check("the power menu opens", bars.MenuOpen);
+            foreach (int key in new[] { 0x28, 0x28, 0x28, 0x0D }) Key(key); Show.Pump(50); Check("one Enter on \"Sign out\" does nothing yet, it asks again", bars.MenuOpen); Key(0x1B); Show.Pump(400); Check("Esc closes the menu", !bars.MenuOpen);
+            two.P.Kill(); one.P.Kill(); Show.Pump(300); Look(); Check("windows closed: only the pinned apps are left", dock.Count == pins && dock.Open == 0);
+            for (int i = 0; i < 3; i++) Cycle(); int gdi = GetGuiResources(me, 0), user = GetGuiResources(me, 1); for (int i = 0; i < 8; i++) Cycle(); int g2 = GetGuiResources(me, 0), u2 = GetGuiResources(me, 1); Check($"looks changed 8 times: no leftovers (drawing objects {gdi} -> {g2}, windows {user} -> {u2})", g2 <= gdi + 1 && u2 <= user + 1);
+            bars.Show(Show.Style("taskbar none", "9DBD94 10200C 182C0F")); Show.Pump(100); Check("\"My Windows\": nothing of us is left", !bars.Sheets.Any());
+        }
+        finally { bars.Dispose(); foreach (var p in made) { try { p.Kill(); } catch (InvalidOperationException) { } } }
+        foreach (string l in log) { Console.WriteLine("  " + l); _wrong++; } Console.WriteLine(_wrong == 0 ? "all fine" : _wrong + " wrong"); return _wrong == 0 ? 0 : 1;
+
+        void Cycle() { foreach (string look in new[] { "strip side solid", "corners none", "island float" }) { bars.Show(Show.Style(look, "9DBD94 10200C 182C0F")); Show.Pump(60); } }
+        void Poke(Sheet s, int x, uint message) { nint at = x | s.Place.Height / 2 << 16; SendMessage(s.Hwnd, 0x200, 0, at); SendMessage(s.Hwnd, message, 0, at); }
+        void Key(int key) { foreach (var m in bars.Sheets.OfType<Menu>()) SendMessage(m.Hwnd, 0x100, key, 0); }
+        bool Dot(Sheet s) { for (int x = s.Place.Width / 5; x < s.Place.Width / 2 && canvas == 0; x += 4) { int before = canvas; if (((Strip)s).TipAt(x) == "All windows") Poke(s, x, 0x202); } Show.Pump(50); return true; }
+    }
+}
+
+/// <summary>On the real screen: brightness, order above other windows, movement, full screen.</summary>
+static class Visible
+{
+    [StructLayout(LayoutKind.Sequential)] struct LAST { public uint Size, Time; } [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LAST l); [DllImport("user32.dll")] static extern nint WindowFromPoint(Native.POINT p); [DllImport("user32.dll")] static extern nint GetDC(nint h); [DllImport("user32.dll")] static extern int ReleaseDC(nint h, nint dc);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(nint d, int x, int y, int w, int h, nint s, int sx, int sy, uint r); [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
+    static uint Input() { var l = new LAST { Size = 8 }; GetLastInputInfo(ref l); return l.Time; }
+    static void Shot(string file, int x, int y, int w, int h) { using var p = new Paper(w, h); var dc = GetDC(0); BitBlt(p.Dc, 0, 0, w, h, dc, x, y, 0xCC0020); ReleaseDC(0, dc); Bmp.Save(p, file); }
+
+    public static int Run(string folder, string look, string colors, string? exe)
+    {
+        Directory.CreateDirectory(folder); uint before = Input(); bool Somebody() { if (Input() == before) return false; Console.WriteLine("Stopped: somebody uses the PC."); return true; } Console.WriteLine($"nobody has used the PC for {(Environment.TickCount - before) / 1000} s, front window: {Native.ClassOf(Native.GetForegroundWindow())}");
+        using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Log = t => Console.WriteLine("  " + t) }); var steps = new List<(double T, double In)>(); var clock = Stopwatch.StartNew();
+        bars.Present = true; bars.Show(Show.Style(look, colors)); var (bar, dock) = bars.Pieces; Func<double, bool> watch = _ => { if (dock != null) steps.Add((clock.Elapsed.TotalMilliseconds, dock.In)); return Frames.Busy && steps.Count < 2000 && steps[^1].In is > 0 and < 1 || steps.Count < 3; }; Frames.Add(watch); Show.Pump(1500);
+        void State(string when) => Console.WriteLine($"{when}: " + string.Join(", ", bars.Sheets.Select(s => $"{s.GetType().Name} {s.In:0.##}"))); State("shown"); var gaps = steps.Zip(steps.Skip(1), (a, b) => b.T - a.T).ToList(); if (gaps.Count > 3) Console.WriteLine($"coming in: {steps.Count} pictures in {steps[^1].T - steps[0].T:0} ms, longest gap {gaps.Max():0.0} ms");
+        var m = bars.Screen; int w = (int)(1000 * bars.Unit / 1.3333), x = m.Left + (m.Width - w) / 2; Shot(Path.Combine(folder, "screen-bar.bmp"), x, m.Top, w, 90); Shot(Path.Combine(folder, "screen-dock.bmp"), x, m.Bottom - 130, w, 130);
+        string At(int px, int py) { var h = WindowFromPoint(new() { X = px, Y = py }); return bars.Sheets.FirstOrDefault(s => s.Hwnd == h)?.GetType().Name ?? Native.ClassOf(h); } Console.WriteLine($"under the lowest line of pixels: {At(m.Left + m.Width / 2, m.Bottom - 1)} (middle), {At(m.Left + 60, m.Bottom - 1)} (left)");
+        if (exe != null && !Somebody())
+        {
+            var big = Process.Start(new ProcessStartInfo(exe, $"--window 7 {m.Left} {m.Top} {m.Width} {m.Height} --full") { RedirectStandardOutput = true, RedirectStandardInput = true, CreateNoWindow = true })!; nint h = nint.Parse(big.StandardOutput.ReadLine()!); SetForegroundWindow(h); Show.Pump(900); State("full screen in front " + (Native.GetForegroundWindow() == h ? "(yes)" : "(no)")); big.Kill(); Show.Pump(900); State("full screen gone");
+        }
+        if (dock != null) for (int i = 0; i < 2 && !Somebody(); i++) { steps.Clear(); Frames.Add(watch); bars.Present = i == 1; Show.Pump(700); gaps = steps.Zip(steps.Skip(1), (a, b) => b.T - a.T).ToList(); if (gaps.Count > 3) Console.WriteLine($"{(i == 0 ? "going out" : "coming in")}: {steps.Count} pictures in {steps[^1].T - steps[0].T:0} ms, longest gap {gaps.Max():0.0} ms, middle {gaps.Order().ElementAt(gaps.Count / 2):0.0} ms"); }
+        for (int i = 0; i < 25 && !Somebody(); i++) Show.Pump(100); State("end"); return 0;
     }
 }

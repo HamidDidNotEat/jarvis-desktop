@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Diagnostics;
+using JarvisDesktop.Bars;
 using JarvisDesktop.Canvas;
 using static JarvisDesktop.App.Win32;
 
@@ -9,17 +11,19 @@ sealed class JarvisApp : IDisposable
 {
     const uint KeepTimer = 1;
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    readonly Hub _hub; readonly Hub.Tray _tray; readonly DeskState _desk; readonly string _windowArguments; readonly CanvasView _canvas;
+    readonly Hub _hub; readonly Hub.Tray _tray; readonly DeskState _desk; readonly string _windowArguments; readonly CanvasView _canvas; readonly Bars.Bars _bars;
 
-    /// <summary>True until the user allows real changes (stop 3 of the plan). Then every change is only remembered and shown.</summary>
+    /// <summary>True until the user allows real changes (stop 3 of the plan). Our own bar and dock are shown, because they disappear with the app. Everything else is only remembered.</summary>
     public bool Practice { get; } = true;
 
     /// <param name="windowArguments">The folders (and the test port) the window gets when it is started from the tray.</param>
-    public JarvisApp(Hub hub, string dataFolder, string windowArguments)
+    /// <param name="hidden">For tests: bar, dock and canvas work, but nobody sees them.</param>
+    public JarvisApp(Hub hub, string dataFolder, string windowArguments, bool hidden = false)
     {
         _hub = hub; _tray = new(hub, "Jarvis Desktop"); _windowArguments = windowArguments;
-        _desk = new(dataFolder, (from, to) => Log.Write($"{(Practice ? "Practice" : "Change")}: {from.Id} -> {to.Id}"));
-        _canvas = new(new CanvasOptions { Log = t => Log.Write("Canvas: " + t) });
+        _bars = new(new BarsOptions { Folder = dataFolder, Log = Log.Write, StartHelper = a => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, a) { CreateNoWindow = true }), OpenWindow = () => Do("window"), AllWindows = () => Do("canvas"), Hidden = hidden });
+        _canvas = new(new CanvasOptions { Log = t => Log.Write("Canvas: " + t), Hidden = hidden, EachPicture = Frames.Step }); _canvas.Opened += () => _bars.CanvasOpen = true; _canvas.Closed += () => _bars.CanvasOpen = false; Frames.Others = () => _canvas.Flying;
+        _desk = new(dataFolder, (from, to) => { Log.Write($"{(Practice ? "Practice" : "Change")}: {from.Id} -> {to.Id}"); Wear(to); }); Wear(_desk.Active);
         hub.OnHotkey = id => { if (id == 1) _canvas.Toggle(); else _canvas.Fly((Direction)(id - 2)); };
         hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = _tray.Show; hub.OnText = Text; hub.OnSessionEnd = () => { if (_desk.KeepLeft > 0) _desk.Revert(); };
         const uint ctrlAlt = 3, once = 0x4000;
@@ -27,6 +31,14 @@ sealed class JarvisApp : IDisposable
         uint[] arrows = [0x25, 0x27, 0x26, 0x28];   // left, right, up, down: the order of Direction
         for (int i = 0; i < 4; i++) if (!RegisterHotKey(hub.Hwnd, 2 + i, ctrlAlt | 8 | once, arrows[i])) Log.Write("A hotkey with an arrow is taken by another program");
         _tray.Show();
+    }
+
+    /// <summary>Puts a look on. So far: bar, dock, the colors and the speed of the canvas.</summary>
+    void Wear(Chosen chosen)
+    {
+        var l = Looks.Of(chosen); double speed = l.Motion switch { "off" => 0, "quick" => .6, _ => 1 };
+        _bars.Show(new Style(l.Bar, l.Dock, l.Glass, l.Accent, l.On, l.Tint, .16 * speed));
+        _canvas.Options = _canvas.Options with { AccentBgr = (l.Accent & 0xFF) << 16 | l.Accent & 0xFF00 | l.Accent >> 16, Speed = speed };
     }
 
     public void Do(string command)
@@ -73,10 +85,10 @@ sealed class JarvisApp : IDisposable
     }
     static string Title(JsonElement m) { string t = m.TryGetProperty("title", out var v) ? v.GetString() ?? "" : ""; return t.Length is > 0 and < 60 ? t : "A look"; }
 
-    void Tell(string why) => Hub.Tell(Hub.Window, JsonSerializer.Serialize(new
+    void Tell(string why) { _bars.Present = _desk.KeepLeft > 0; Hub.Tell(Hub.Window, JsonSerializer.Serialize(new
     {
         why, state = new { active = _desk.Active, before = _desk.Before, keepLeft = _desk.KeepLeft, history = _desk.History, practice = Practice }
-    }, Json));
+    }, Json)); }
 
-    public void Dispose() { if (_desk.KeepLeft > 0) _desk.Revert(); Hub.Tell(Hub.Window, "close"); _canvas.Dispose(); _tray.Dispose(); for (int i = 1; i <= 5; i++) UnregisterHotKey(_hub.Hwnd, i); }
+    public void Dispose() { if (_desk.KeepLeft > 0) _desk.Revert(); Hub.Tell(Hub.Window, "close"); _canvas.Dispose(); _bars.Dispose(); _tray.Dispose(); for (int i = 1; i <= 5; i++) UnregisterHotKey(_hub.Hwnd, i); }
 }

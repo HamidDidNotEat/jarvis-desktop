@@ -9,10 +9,6 @@ namespace JarvisDesktop;
 /// </summary>
 public static partial class LookCheck
 {
-    static readonly Dictionary<string, string[]?> Looks = new()
-    {
-        ["monolith"] = ["forest", "city", "grey"], ["saturn"] = null, ["workbench"] = null, ["lean"] = null, ["mywindows"] = null
-    };
     static readonly Dictionary<string, string[]> Choices = new()
     {
         ["bar"] = ["island", "strip", "corners", "taskbar"], ["dock"] = ["float", "side", "none"], ["titles"] = ["none", "tinted", "dark"], ["motion"] = ["soft", "quick", "off"],
@@ -34,9 +30,9 @@ public static partial class LookCheck
     public static Chosen Read(JsonElement look)
     {
         string id = look.GetProperty("id").GetString() ?? "";
-        if (!Looks.TryGetValue(id, out var variants)) throw new InvalidDataException("unknown look");
+        if (!Looks.All.Any(l => l.Id == id)) throw new InvalidDataException("unknown look");
         string? variant = look.TryGetProperty("variant", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        if (variant != null && variants?.Contains(variant) != true) throw new InvalidDataException("unknown variant");
+        if (variant != null && !Looks.All.Any(l => l.Id == id && l.Variant == variant)) throw new InvalidDataException("unknown variant");
         return new(id, variant, look.TryGetProperty("tunes", out var t) ? Values(t) : []);
     }
 

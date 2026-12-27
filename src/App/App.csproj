@@ -19,6 +19,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <ProjectReference Include="..\Core\Core.csproj" />
     <ProjectReference Include="..\Canvas\Canvas.csproj" />
+    <ProjectReference Include="..\Bars\Bars.csproj" />
     <Content Include="..\..\ui\**" Exclude="..\..\ui\tests\**;..\..\ui\**\*.md" Link="ui\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The package also brings parts for WinForms and WPF. This app uses neither. -->

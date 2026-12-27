@@ -16,6 +16,8 @@ public sealed record CanvasOptions
     public Func<uint, bool>? Only { get; init; }
     /// <summary>For tests: everything happens, but nothing is seen and no window is brought to the front.</summary>
     public bool Hidden { get; init; }
+    /// <summary>Called for every picture during a flight, with the seconds since the last one: so that others can move at the same time.</summary>
+    public Action<double>? EachPicture { get; init; }
 }
 
 /// <summary>The last movement: how many pictures per second, and the longest gap between two of them.</summary>
@@ -38,7 +40,8 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
     public CanvasOptions Options { get; set; } = options;
     public CanvasStats Stats { get; private set; } = new(0, 0, 0, 0);
     public bool IsOpen => _screens.Count > 0;
-    public event Action? Closed;
+    public event Action? Closed, Opened;
+    public bool Flying => _running;
     double Flight => .30 * Options.Speed;
 
     public void Toggle()
@@ -83,7 +86,7 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
             }
             DwmFlush(); DwmFlush(); if (!Options.Hidden) foreach (var s in _screens) Flag(s.Hwnd, 13, false);                       // everything is drawn: now show it, without a flicker
             if (!Options.Hidden) SetForegroundWindow((_screens.FirstOrDefault(s => MonitorHas(s, _previous)) ?? _screens[0]).Hwnd);
-            SetTimer(_screens[0].Hwnd, 1, 500, 0);
+            SetTimer(_screens[0].Hwnd, 1, 500, 0); Opened?.Invoke();
             return true;
         }
         catch (Exception e) { Fail(e); return false; }
@@ -120,7 +123,7 @@ public sealed class CanvasView(CanvasOptions options) : IDisposable
             {
                 double now = _clock.Elapsed.TotalSeconds, gap = last < 0 ? 1 / 120.0 : now - last; if (last >= 0) worst = Math.Max(worst, gap); last = now; _redraw = false;
                 foreach (var s in _screens) { bool moved = s.Camera.Moving; s.Camera.Step(Math.Min(gap, .05)); s.Draw(); if (moved && !s.Camera.Moving && !_leaving && _down == null) s.ReturnIfLost(Math.Max(.2, Flight)); }
-                DwmFlush(); frames++; quick = _clock.Elapsed.TotalSeconds - now < .001 ? quick + 1 : 0; if (quick > 12) Thread.Sleep(1);   // many at once: Windows does not draw now (screen off), so do not spin. A single quick answer is normal, and a pause there would be seen (Sleep takes up to 15 ms)
+                Options.EachPicture?.Invoke(Math.Min(gap, .05)); DwmFlush(); frames++; quick = _clock.Elapsed.TotalSeconds - now < .001 ? quick + 1 : 0; if (quick > 12) Thread.Sleep(1);   // many at once: Windows does not draw now (screen off), so do not spin. A single quick answer is normal, and a pause there would be seen (Sleep takes up to 15 ms)
                 while (PeekMessage(out var m, 0, 0, 0, 1)) { if (m.Message == 0x12) { PostQuitMessage((int)m.W); CloseNow(); return; } TranslateMessage(ref m); DispatchMessage(ref m); if (!IsOpen) return; }
             }
         }
