@@ -74,7 +74,7 @@ public sealed class Bars : IDisposable
     /// <param name="space">Bar and side dock get their own strip of the screen, maximized windows end next to it.</param>
     public void Show(Style style, bool own = false, bool space = false)
     {
-        if (style == _style && own == _own && space == _space) return; var old = _style; bool same = old != null && own == _own && space == _space && old.Bar == style.Bar && old.Dock == style.Dock && old.Glass == style.Glass && old.Everywhere == style.Everywhere; Report($"style {(old == null ? "none" : old.Bar + "/" + old.Dock)} -> {style.Bar}/{style.Dock}, screens {Stage.All().Count}, own strip {own}, reserve {space}"); (_style, _own, _space) = (style, own, space); Sheet.Response = style.Response;
+        if (style == _style && own == _own && space == _space) return; var old = _style; bool same = old != null && own == _own && space == _space && old.Bar == style.Bar && old.Dock == style.Dock && old.Glass == style.Glass && old.Everywhere == style.Everywhere; Log.Write($"Bar: style {(old == null ? "none" : old.Bar + "/" + old.Dock)} -> {style.Bar}/{style.Dock}, screens {Stage.All().Count}, own strip {own}, reserve {space}"); (_style, _own, _space) = (style, own, space); Sheet.Response = style.Response;
         if (same) { if (style.Tint != old!.Tint) ForgetGlass(); Redraw(); return; }
         Build();
     }
@@ -90,14 +90,14 @@ public sealed class Bars : IDisposable
 
     void Build()
     {
-        var started = Stopwatch.GetTimestamp(); Clear(); if (_style is not { Empty: false } style) { _style = null; Ink.Close(); GC.Collect(); Report($"style removed, elapsed {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms"); return; }
+        var started = Stopwatch.GetTimestamp(); Clear(); if (_style is not { Empty: false } style) { _style = null; Ink.Close(); GC.Collect(); Log.Write($"Bar: style removed, elapsed {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms"); return; }
         try
         {
             _stages = Stage.All(); if (style.Glass) Glass = Glass.Take(); RegisterShellHookWindow(_hwnd); foreach (var (from, to) in new[] { (3u, 3u), (0xAu, 0xBu), (0x16u, 0x17u) }) _hooks.Add(SetWinEventHook(from, to, 0, _event, 0, 0, 2));
             if (style.Dock == "float" && FindWindow("Shell_TrayWnd", null) is var tray && tray != 0) { uint thread = GetWindowThreadProcessId(tray, out uint pid); _trayMoves = SetWinEventHook(0x800B, 0x800B, 0, _event, pid, thread, 2); }
             if (style.Bar != "taskbar") { _facts = new(style.Bar, Redraw); _facts.Tick(); foreach (var s in _stages) if (s.Main || style.Everywhere) s.Bar = new(this, s, _facts); SetTimer(_hwnd, TickTimer, _facts.Next, 0); }
             if (style.Dock != "none") { _dock = new(this, style.Dock == "side"); _dock.Pins(Apps.Pinned()); _edge = new(() => { if (_dock is { Wanted: false }) { _called = true; Look(); } }); }
-            _launcher = new(this, _o.Folder, _o.StartHelper); Look(); if (_space && !_o.Hidden) Reserve(); Report($"style ready {style.Bar}/{style.Dock}, screens {_stages.Count}, elapsed {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms");
+            _launcher = new(this, _o.Folder, _o.StartHelper); Look(); if (_space && !_o.Hidden) Reserve(); Log.Write($"Bar: style ready {style.Bar}/{style.Dock}, screens {_stages.Count}, elapsed {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms");
         }
         catch (Exception e) { Log.Error("Bar: style could not be shown", e); Clear(); _style = null; }
     }
@@ -113,7 +113,7 @@ public sealed class Bars : IDisposable
     /// <summary>Another free area of the screen (a taskbar, our own strip). Only when the screens themselves have changed, everything is built again.</summary>
     void Area()
     {
-        var now = Stage.All(); if (now.Count != _stages.Count || now.Zip(_stages).Any(p => p.First.Monitor != p.Second.Monitor || !p.First.Screen.Equals(p.Second.Screen))) { Report($"screens changed, screens {_stages.Count} -> {now.Count}, rebuilding bars"); Build(); return; }
+        var now = Stage.All(); if (now.Count != _stages.Count || now.Zip(_stages).Any(p => p.First.Monitor != p.Second.Monitor || !p.First.Screen.Equals(p.Second.Screen))) { Log.Write($"Bar: screens changed, screens {_stages.Count} -> {now.Count}, rebuilding bars"); Build(); return; }
         foreach (var (a, b) in now.Zip(_stages)) b.Work = a.Work; _dock?.Refresh(); Look();
     }
     void Clear()
@@ -138,7 +138,7 @@ public sealed class Bars : IDisposable
         _dock.Come(!full && !launch && (_canvas || _present || !Taskbar() && (!covered || _called || _dock.MouseInside || menu))); if (_edge == null) return; var m = Screen;
         _edge.At(_style.Dock == "side" ? new() { Left = m.Left, Top = d.Top, Right = m.Left + 2, Bottom = d.Bottom } : new() { Left = _own ? m.Left : d.Left, Top = m.Bottom - 2, Right = _own ? m.Right : d.Right, Bottom = m.Bottom }); _edge.Come(!full);
     }
-    void Game(bool on, nint h = 0) { if (_full == on) return; _full = on; if (h != 0 && GetWindowRect(h, out var r)) { GetWindowThreadProcessId(h, out uint pid); string program = Reports.ScreenNow.ProgramOf(pid); Report($"full-screen window {(on ? "came to front" : "left")}, {program}, class {ClassOf(h)}, {r.Left},{r.Top} {r.Width}x{r.Height}"); } else Report($"full-screen window {(on ? "came to front" : "left")}, rectangle unavailable"); _o.FullScreen(on); }
+    void Game(bool on, nint h = 0) { if (_full == on) return; _full = on; if (h != 0 && GetWindowRect(h, out var r)) { GetWindowThreadProcessId(h, out uint pid); string program = Reports.ScreenNow.ProgramOf(pid); Log.Write($"Bar: full-screen window {(on ? "came to front" : "left")}, {program}, class {ClassOf(h)}, {r.Left},{r.Top} {r.Width}x{r.Height}"); } else Log.Write($"Bar: full-screen window {(on ? "came to front" : "left")}, rectangle unavailable"); _o.FullScreen(on); }
     /// <summary>The Windows taskbar hides itself on this PC and has just come up (Win key, or the mouse at the lower edge): two docks at once are one too many.</summary>
     bool Taskbar() => _trayMoves != 0 && Work.Bottom == Screen.Bottom && FindWindow("Shell_TrayWnd", null) is var t && t != 0 && IsWindowVisible(t) && GetWindowRect(t, out var r) && r.Top > Screen.Top + 100 && r.Top < Screen.Bottom - 12;
     /// <summary>The mouse is on the dock or between the dock and the edge of the screen.</summary>

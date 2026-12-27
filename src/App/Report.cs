@@ -70,14 +70,40 @@ static partial class Report
         }
     }
 
-    [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(nint h); [DllImport("user32.dll")] static extern bool EmptyClipboard(); [DllImport("user32.dll", SetLastError = true)] static extern nint SetClipboardData(uint f, nint m); [DllImport("user32.dll")] static extern bool CloseClipboard();
-    /// <summary>Another program may hold the clipboard for a moment, above all in a remote session. So it is tried for two seconds.</summary>
-    static bool Copy(string text)
+    [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(nint h); [DllImport("user32.dll")] static extern bool EmptyClipboard(); [DllImport("user32.dll", SetLastError = true)] static extern nint SetClipboardData(uint f, nint m); [DllImport("user32.dll")] static extern bool CloseClipboard(); [DllImport("user32.dll")] static extern bool DestroyWindow(nint h);
+    [DllImport("kernel32.dll")] static extern nint GlobalAlloc(uint how, nuint bytes); [DllImport("kernel32.dll")] static extern nint GlobalLock(nint m); [DllImport("kernel32.dll")] static extern bool GlobalUnlock(nint m); [DllImport("kernel32.dll")] static extern nint GlobalFree(nint m);
+    public static bool Copy(string text)
     {
 #if DEBUG
         if (Environment.GetEnvironmentVariable("JARVIS_PRETEND") != null) return true;                                                      // a test must not touch the clipboard of the user
 #endif
-        for (int i = 0; i < 20; i++) { if (OpenClipboard(0)) { EmptyClipboard(); nint m = Marshal.StringToHGlobalUni(text); bool good = Log.Ok(SetClipboardData(13, m) != 0, "SetClipboardData"); if (!good) Marshal.FreeHGlobal(m); CloseClipboard(); return good; } Thread.Sleep(100); }
-        return Log.Ok(OpenClipboard(0), "OpenClipboard");
+        return Put(text);
     }
+    /// <summary>Another program may hold the clipboard for a moment, above all in a remote session. So it is tried for two seconds.</summary>
+    static unsafe bool Put(string text)
+    {
+        nint owner = Win32.CreateWindowEx(0, "Static", "", 0, 0, 0, 0, 0, 0, 0, 0, 0);                                                      // the clipboard wants an owner
+        try
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                if (!OpenClipboard(owner)) { Thread.Sleep(100); continue; }
+                try { EmptyClipboard(); nint m = GlobalAlloc(2, (nuint)(text.Length + 1) * 2); char* at = (char*)GlobalLock(m); text.CopyTo(new Span<char>(at, text.Length)); at[text.Length] = '\0'; GlobalUnlock(m); bool good = Log.Ok(SetClipboardData(13, m) != 0, "SetClipboardData"); if (!good) GlobalFree(m); return good; } finally { CloseClipboard(); }
+            }
+            return Log.Ok(OpenClipboard(owner), "OpenClipboard, tried for 2 seconds");
+        }
+        finally { DestroyWindow(owner); }
+    }
+#if DEBUG
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint CreateWindowStationW(string? name, uint flags, uint rights, nint security); [DllImport("user32.dll")] static extern bool SetProcessWindowStation(nint h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint CreateDesktopW(string name, nint device, nint mode, uint flags, uint rights, nint security); [DllImport("user32.dll")] static extern bool SetThreadDesktop(nint h); [DllImport("user32.dll")] static extern nint GetClipboardData(uint f);
+    /// <summary>For a test: a window station of its own has a clipboard of its own. So the real function is tried, and the clipboard of the user stays as it is.</summary>
+    public static int TryClipboard()
+    {
+        int result = 1; var t = new Thread(() =>
+        {
+            nint station = CreateWindowStationW(null, 0, 0x37F, 0); if (station == 0 || !SetProcessWindowStation(station)) { result = 3; return; } nint desk = CreateDesktopW("try", 0, 0, 0, 0x10000000, 0); if (desk == 0 || !SetThreadDesktop(desk)) { result = 4; return; }
+            string text = "Grüße, 日本, ok " + new string('x', 70_000) + " end"; if (!Put(text)) { result = 5; return; } if (!OpenClipboard(0)) { result = 6; return; } nint m = GetClipboardData(13); string? back = m == 0 ? null : Marshal.PtrToStringUni(GlobalLock(m)); CloseClipboard(); result = back == text ? 0 : 7;
+        }); t.Start(); t.Join(); return result;
+    }
+#endif
 }

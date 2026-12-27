@@ -41,6 +41,7 @@ static class Program
             case "--report": string where = args.Length > 1 && !args[1].StartsWith('-') ? args[1] : data; return Short(where, () => Report.Run(where, args.Length > 2 ? args[2] : "Copy report.cmd"));
             case "--check": return VmCheck.Run();
 #if DEBUG
+            case "--clipboard-test": return Report.TryClipboard();
             case "--paint-test" when args.Length == 3: Log.Start(args[1], "paint-test"); return PaintTest.Run(args[2]);
 #endif
             case "--restore": return Short(data, () => Restore(data));

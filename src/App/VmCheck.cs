@@ -16,7 +16,7 @@ namespace JarvisDesktop.App;
 /// </summary>
 static class VmCheck
 {
-    [DllImport("user32.dll")] static extern nint GetDC(nint h); [DllImport("user32.dll")] static extern int ReleaseDC(nint h, nint dc); [DllImport("user32.dll")] static extern int GetSystemMetrics(int i); [DllImport("user32.dll")] static extern bool OpenClipboard(nint h); [DllImport("user32.dll")] static extern bool EmptyClipboard(); [DllImport("user32.dll")] static extern nint SetClipboardData(uint f, nint m); [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll")] static extern nint GetDC(nint h); [DllImport("user32.dll")] static extern int ReleaseDC(nint h, nint dc); [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint dc); [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc); [DllImport("gdi32.dll")] static extern nint SelectObject(nint dc, nint o); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o); [DllImport("gdi32.dll")] static extern bool BitBlt(nint d, int x, int y, int w, int h, nint s, int sx, int sy, uint r); [DllImport("gdi32.dll")] static extern nint CreateDIBSection(nint dc, byte[] head, uint use, out nint bits, nint section, uint offset);
     static readonly string[] Keys = [@"Software\Microsoft\Windows\DWM", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", @"Software\Microsoft\Windows\CurrentVersion\Themes\History\Colors", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers", @"Software\Microsoft\Windows\CurrentVersion\DesktopSpotlight\Settings", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", @"Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3", @"Software\Microsoft\Windows\CurrentVersion\Run", @"Control Panel\Desktop", @"Control Panel\Desktop\WindowMetrics", @"Control Panel\Colors"];
 
@@ -45,7 +45,7 @@ static class VmCheck
         using var hub = new Hub(Hub.Window); SynchronizationContext.SetSynchronizationContext(hub); var done = All(hub, data); done.ContinueWith(_ => hub.Post(_ => Win32.PostQuitMessage(0), null), TaskScheduler.Default); Hub.Loop();
         if (done.Exception is { } e) { Bad.Add("stopped"); Say("STOPPED BY AN ERROR: " + e.InnerException); }
         Say(""); Say(Bad.Count == 0 ? "RESULT: all fine." : $"RESULT: {Bad.Count} wrong: " + string.Join("; ", Bad)); Say(""); try { _text.AppendLine(Report.Text(data)); File.WriteAllText(Path.Combine(_folder, "report.txt"), _text.ToString()); File.Copy(Path.Combine(data, "log.txt"), Path.Combine(_folder, "log.txt"), true); } catch (IOException oops) { Log.Quiet(oops); }
-        bool copied = Fake == null && Copy(hub.Hwnd, _text.ToString()); Box((Bad.Count == 0 ? "All fine." : $"{Bad.Count} things are not right yet.") + "\n\nThe folder \"Jarvis report\" is on this desktop, with pictures.\n" + (copied ? "The text of the report is in the clipboard: you can paste it into the chat with Claude right now." : "Please open report.txt in it, copy everything and paste it into the chat with Claude."), "Jarvis Desktop: the test is done", 0x40); return Bad.Count == 0 ? 0 : 1;
+        bool copied = Fake == null && Report.Copy(_text.ToString()); Box((Bad.Count == 0 ? "All fine." : $"{Bad.Count} things are not right yet.") + "\n\nThe folder \"Jarvis report\" is on this desktop, with pictures.\n" + (copied ? "The text of the report is in the clipboard: you can paste it into the chat with Claude right now." : "Please open report.txt in it, copy everything and paste it into the chat with Claude."), "Jarvis Desktop: the test is done", 0x40); return Bad.Count == 0 ? 0 : 1;
     }
 
     static async Task All(Hub hub, string data)
@@ -97,5 +97,4 @@ static class VmCheck
         nint screen = GetDC(0), dc = CreateCompatibleDC(screen), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map); try { BitBlt(dc, 0, 0, w, h, screen, x, y, 0x40CC0020); using var all = Photo.Of(new ReadOnlySpan<byte>((void*)bits, w * h * 4), w, h); using var half = all.Part(0, 0, w, h, w / 2, h / 2); half.SaveJpeg(file, 84); }
         catch (Exception e) { Log.Error("No picture of the screens", e); } finally { SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ReleaseDC(0, screen); }
     }
-    static bool Copy(nint owner, string text) { if (!OpenClipboard(owner)) return false; EmptyClipboard(); nint m = Marshal.StringToHGlobalUni(text); bool good = SetClipboardData(13, m) != 0; if (!good) Marshal.FreeHGlobal(m); CloseClipboard(); return good; }
 }
