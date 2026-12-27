@@ -10,20 +10,19 @@ namespace JarvisDesktop.App;
 /// <summary>Lets the short second run of the program change Windows: one at a time, and always the newest wish last. Nobody waits for it.</summary>
 sealed class Changer(Hub hub, Store store, string folder)
 {
-    (Order Order, Action<Answer?> Done)? _next; bool _busy; Process? _running;
+    (Order Order, Action<Answer?> Done)? _next; bool _busy, _closed; Task _job = Task.CompletedTask;
     public bool Busy => _busy || _next != null;
     public void Ask(Order order, Action<Answer?> done) { _next = (order, done); Go(); }
     void Go()
     {
-        if (_busy || _next is not { } n) return; _next = null; _busy = true; string answer = Path.Combine(folder, "answer.json"); File.Delete(answer); store.Write("order.json", n.Order);
-        ThreadPool.UnsafeQueueUserWorkItem(_ =>
+        if (_closed || _busy || _next is not { } n) return; _next = null; _busy = true; _job = Task.Run(() =>
         {
-            Answer? a = null; try { using var p = Start(folder); _running = p; if (p.WaitForExit(45000)) a = store.Read<Answer>("answer.json"); else { p.Kill(); Log.Write("Changing Windows took too long and was stopped"); } if (a == null) Log.Write("Changing Windows failed, code " + (p.HasExited ? p.ExitCode : -1)); } catch (Exception e) { Log.Write("Changing Windows failed: " + e); }
-            _running = null; hub.Post(_ => { _busy = false; n.Done(a); Go(); }, null);
-        }, null);
+            Answer? a = null; try { File.Delete(Path.Combine(folder, "answer.json")); store.Write("order.json", n.Order); using var p = Start(folder); if (p.WaitForExit(45000)) a = store.Read<Answer>("answer.json"); else { p.Kill(); Log.Write("Changing Windows took too long and was stopped"); } if (a == null) Log.Write("Changing Windows failed, code " + (p.HasExited ? p.ExitCode : -1)); } catch (Exception e) { Log.Write("Changing Windows failed: " + e); }
+            hub.Post(_ => { _busy = false; n.Done(a); Go(); }, null);
+        });
     }
-    /// <summary>The app ends: a run that has just begun may finish first.</summary>
-    public void Finish() { try { _running?.WaitForExit(4000); } catch (InvalidOperationException) { } }
+    /// <summary>The app ends: nothing new begins, and what runs may finish.</summary>
+    public void Close() { _closed = true; try { _job.Wait(46000); } catch (AggregateException) { } }
     public static Process Start(string folder) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--change \"{folder}\"") { CreateNoWindow = true })!;
 }
 
@@ -43,7 +42,8 @@ sealed class WindowPaint(Func<uint, bool>? only = null) : IDisposable
     {
         int corner = corners switch { 0 => 1, 4 => 3, _ => 0 }, caption = title is { } c ? (int)((c & 0xFF) << 16 | c & 0xFF00 | c >> 16) : Default, text = title == null ? Default : 0xF0F3F1; if ((corner, caption, text) == (_corner, _caption, _text)) return;
         (_corner, _caption, _text) = (corner, caption, text); if (corner == 0 && caption == Default) { Back(); return; }
-        if (_hwnd == 0) { _proc = Handle; var c2 = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = _proc, Instance = GetModuleHandle(0), Name = Class }; RegisterClassEx(ref c2); _hwnd = CreateWindowEx(ToolWindow, Class, "", Popup, 0, 0, 0, 0, 0, 0, c2.Instance, 0); RegisterShellHookWindow(_hwnd); }
+        if (_proc == null) { _proc = Handle; var c2 = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = _proc, Instance = GetModuleHandle(0), Name = Class }; RegisterClassEx(ref c2); }   // once: Windows keeps calling the first one
+        if (_hwnd == 0) { _hwnd = CreateWindowEx(ToolWindow, Class, "", Popup, 0, 0, 0, 0, 0, 0, GetModuleHandle(0), 0); RegisterShellHookWindow(_hwnd); }
         foreach (var w in WindowList.Read(only)) Paint(w.Handle);
     }
     void Paint(nint h)
@@ -84,7 +84,13 @@ static class Autostart
 {
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "Jarvis Desktop";
     static string Line => $"\"{Environment.ProcessPath}\" --background";
-    public static bool On { get { using var k = Registry.CurrentUser.OpenSubKey(Run); return k?.GetValue(Name) is string s && s.Equals(Line, StringComparison.OrdinalIgnoreCase); } set { using var k = Registry.CurrentUser.CreateSubKey(Run); if (value) k.SetValue(Name, Line); else k.DeleteValue(Name, false); } }
+    /// <summary>Task Manager does not delete the line when the user switches an app off there. It writes an odd number next to it.</summary>
+    const string Allowed = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    public static bool On
+    {
+        get { using var off = Registry.CurrentUser.OpenSubKey(Allowed); if (off?.GetValue(Name) is byte[] { Length: > 0 } b && (b[0] & 1) == 1) return false; using var k = Registry.CurrentUser.OpenSubKey(Run); return k?.GetValue(Name) is string s && s.Equals(Line, StringComparison.OrdinalIgnoreCase); }
+        set { using var k = Registry.CurrentUser.CreateSubKey(Run); if (value) k.SetValue(Name, Line); else k.DeleteValue(Name, false); using var off = Registry.CurrentUser.OpenSubKey(Allowed, true); off?.DeleteValue(Name, false); }
+    }
 }
 
 /// <summary>Hotkeys that the user can change. Written like "Ctrl+Alt+J".</summary>

@@ -21,13 +21,21 @@ public static class ChangeRun
         var store = new Store(folder); var order = store.Read<Order>("order.json"); if (order == null) return 2; var engine = new SettingsEngine(folder); store.Load(engine);
         var wanted = Catalogue.Wanted(Looks.Of(order.Look), order.Alive, w => FileOf(w, order.Walls)); bool first = engine.Originals.Count == 0; var icons = Path.Combine(folder, "icons.json");
         if (order.Dry) { store.Write("answer.json", new Answer(0, [], [.. engine.Plan(wanted).Where(c => Catalogue.Of(c.Wanted.Id)?.Follows == null).Select(c => LineOf(c.Now, c.Wanted))])); return 0; }
+        bool desktop = Live.Os is WindowsItself; if (desktop && order.Strip && !File.Exists(icons)) store.Write("icons.json", new Icons(Screens(), IconPlaces.Read(), null));      // first of all: the strip may come any moment
         if (first && wanted.Count > 0) Snapshot(store, engine);
-        bool desktop = Live.Os is WindowsItself; if (desktop && order.Strip && !File.Exists(icons)) store.Write("icons.json", new Icons(Screens(), IconPlaces.Read()));
         var done = engine.Reach(wanted);
-        if (desktop && !order.Strip && File.Exists(icons)) { Thread.Sleep(600); if (store.Read<Icons>("icons.json") is { } was && was.Screens == Screens()) IconPlaces.Put(was.List); File.Delete(icons); }
+        if (desktop && !order.Strip) { WindowsItself.ForgetDeadStrips(); if (File.Exists(icons)) { Thread.Sleep(600); IconsBack(store); File.Delete(icons); } }
         store.Write("answer.json", new Answer(done.Done.Count, [.. done.Refused.Select(id => Catalogue.Of(id)?.Label ?? id).Distinct()], Changed(engine))); return done.Refused.Count == 0 ? 0 : 1;
     }
-    sealed record Icons(string Screens, List<IconPlace> List);
+    /// <summary>List = before the strip came. With = when it was there. An icon that lies somewhere else today was moved by the user, and stays.</summary>
+    sealed record Icons(string Screens, List<IconPlace> List, List<IconPlace>? With);
+    static void IconsBack(Store store)
+    {
+        if (store.Read<Icons>("icons.json") is not { } was || was.Screens != Screens()) return; var now = IconPlaces.Read().GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First()); var with = was.With?.GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First());
+        IconPlaces.Put([.. was.List.Where(i => with == null || now.TryGetValue(i.Name, out var n) && with.TryGetValue(i.Name, out var w) && n == w)]);
+    }
+    /// <summary>A moment after the strip has come: where did Explorer put the icons?</summary>
+    public static int Places(Store store) { if (Live.Os is WindowsItself && store.Read<Icons>("icons.json") is { With: null } was) store.Write("icons.json", was with { With = IconPlaces.Read() }); return 0; }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     static string Screens() => string.Join(' ', new[] { 76, 77, 78, 79 }.Select(GetSystemMetrics));
 

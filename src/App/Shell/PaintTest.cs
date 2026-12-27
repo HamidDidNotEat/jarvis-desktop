@@ -16,6 +16,7 @@ static class PaintTest
         {
             nint a = Window(1), b = Window(2); int round = 2; Native.DwmSetWindowAttribute(b, 33, ref round, 4); using var paint = new WindowPaint(ids.Contains); paint.Wear(0, 0x0D262B); Pump(200); Check("square corners on both windows", Corner(a) == 1 && Corner(b) == 1);
             nint c = Window(3); Pump(700); Check("a window that opens later gets them too", Corner(c) == 1); paint.Wear(4, null); Pump(100); Check("slightly round", Corner(a) == 3 && Corner(c) == 3); paint.Wear(8, null); Pump(100); Check("back: as Windows decides, and the window with its own wish has it again", Corner(a) == 0 && Corner(b) == 2 && Corner(c) == 0);
+            for (int i = 0; i < 20; i++) { paint.Wear(0, 0x0D262B); GC.Collect(); GC.WaitForPendingFinalizers(); Pump(15); paint.Wear(8, null); GC.Collect(); Pump(5); } Check("on and off twenty times", Corner(a) == 0 && Corner(b) == 2);
         }
         finally { foreach (var p in made) { try { p.Kill(); } catch (InvalidOperationException) { } } }
         return wrong;

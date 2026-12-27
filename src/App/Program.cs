@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using JarvisDesktop;
 using JarvisDesktop.App;
 using JarvisDesktop.Settings;
 
@@ -11,6 +12,7 @@ using JarvisDesktop.Settings;
 // Short runs that do one thing and end, started by the app itself:
 //   --change <folder>               changes Windows as order.json says
 //   --own <folder>                  a small picture of your own desktop, and its colors
+//   --places <folder>               notes where the desktop icons lie, now that the bar has its strip
 //   --picture <folder> <file>       adds a picture
 //   --icons, --apps <folder> <size> icons and the list of programs
 static class Program
@@ -31,6 +33,7 @@ static class Program
             case "--apps" when args.Length == 3: return JarvisDesktop.Bars.Bars.ListPrograms(args[1], int.Parse(args[2]));
             case "--change" when args.Length == 2: return Short(args[1], () => ChangeRun.Run(args[1]));
             case "--own" when args.Length == 2: return Short(args[1], () => ChangeRun.Snapshot(new Store(args[1]), new SettingsEngine(args[1])));
+            case "--places" when args.Length == 2: return Short(args[1], () => ChangeRun.Places(new Store(args[1])));
             case "--picture" when args.Length == 3: return Short(args[1], () => ChangeRun.Add(new Store(args[1]), args[2]));
             case "--check": return VmCheck.Run();
 #if DEBUG
@@ -42,21 +45,32 @@ static class Program
 
         string ui = Folder("ui") ?? Path.Combine(AppContext.BaseDirectory, "ui"); int t = Array.IndexOf(args, "--test-port"), port = t >= 0 && t + 1 < args.Length ? int.Parse(args[t + 1]) : 0;                // tests: nothing is seen on the screen. In the debug build the test can also look into the page
         string same = $"--data \"{data}\" --ui \"{ui}\"" + (port > 0 ? " --test-port " + port : "");
+        if (args.Contains("--again")) for (int i = 0; i < 80 && Hub.IsThere(Hub.Background); i++) Thread.Sleep(100);                                                                  // the one that has just crashed is still going
         using var only = new Mutex(true, @"Local\JarvisDesktop." + role, out bool first);
         if (!first) { if (role == "window") Hub.Tell(Hub.Window, "show"); return 0; }
-        Log.Start(data); AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"The {role} part was stopped by an error: {e.ExceptionObject}");
+        Log.Start(data); AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Write($"The {role} part was stopped by an error: {e.ExceptionObject}"); if (role == "background") Again(same); };
 
         using var hub = new Hub(role == "window" ? Hub.Window : Hub.Background); SynchronizationContext.SetSynchronizationContext(hub);
         if (role == "background") { if (port == 0) _ = RegisterApplicationRestart("--background", 4 | 8); using var app = new JarvisApp(hub, data, same, port > 0); Hub.Loop(); return 0; }   // after a crash Windows starts it again, so bar, dock and taskbar are never left half done
         new WindowPart(hub, ui, data, port, same).Run(); return 0;
     }
 
+    static readonly long Began = Environment.TickCount64;
+    /// <summary>After an error the background part starts itself again, so that bar, dock and taskbar are never left half done. Not when it has only just started: then the same error would come again and again.</summary>
+    static void Again(string same)
+    {
+        long least = 60000;
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("JARVIS_PRETEND") != null) least = 0;
+#endif
+        if (Environment.TickCount64 - Began >= least) try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--background --again " + same))?.Dispose(); } catch (Exception e) { Log.Write("It could not start again: " + e.Message); }
+    }
     static int Short(string folder, Func<int> job) { Log.Start(folder); try { return job(); } catch (Exception e) { Log.Write("The short run was stopped by an error: " + e); return 9; } }
 
     /// <summary>Everything back. A running app does it itself. Otherwise it is done here, and the look is taken off, so that it does not come back at the next start.</summary>
     static int Restore(string data)
     {
-        if (Hub.Tell(Hub.Background, "restore")) return 0; Autostart.On = false; var engine = new SettingsEngine(data); var o = engine.PutEverythingBack(); string desk = Path.Combine(data, "desk.json"); if (File.Exists(desk)) File.Move(desk, desk + ".old", true);
-        Log.Write($"Everything put back: {o.Done.Count} changes" + (o.Refused.Count > 0 ? ", refused: " + string.Join(", ", o.Refused) : "")); return o.Refused.Count == 0 ? 0 : 1;
+        if (Hub.Tell(Hub.Background, "restore")) return 0; Autostart.On = false; foreach (string f in new[] { "desk.json" }) if (File.Exists(Path.Combine(data, f))) File.Move(Path.Combine(data, f), Path.Combine(data, f + ".old"), true); if (!Directory.Exists(data)) return 0;
+        var store = new Store(data); store.Write("order.json", new Order(Chosen.MyWindows, false, false, false, "")); int code = ChangeRun.Run(data); Log.Write("Everything put back, " + (code == 0 ? "all of it" : "not accepted: " + string.Join(", ", store.Read<Answer>("answer.json")?.Refused ?? []))); return code;
     }
 }

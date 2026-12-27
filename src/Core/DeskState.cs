@@ -64,7 +64,10 @@ public sealed class DeskState
         var tunes = new Dictionary<string, JsonElement>(Active.Tunes); foreach (var (key, value) in originals) tunes[key] = value;
         Move("Put back one change", Active with { Tunes = tunes });
     }
-    public void PutAllBack() { if (KeepLeft > 0) { Revert(); return; } if (!Active.IsMyWindows) Move("Everything put back", Chosen.MyWindows); }
+    /// <summary>Also while a look is only being tried, and also when an earlier attempt did not bring everything back.</summary>
+    public void PutAllBack() { if (KeepLeft > 0) Revert(); if (Active.IsMyWindows) _change(Active, Active); else Move("Everything put back", Chosen.MyWindows); }
+    /// <summary>From practice to real changes: Windows itself is still untouched, whatever was practiced. So "go back" leads there, and not to a look that was never real.</summary>
+    public void StartReal() { if (Before != null) Before = Chosen.MyWindows; else Active = Chosen.MyWindows; Save(); }
 
     /// <summary>A saved look or a picture was deleted: whatever still names it gets something else. The desktop itself does not change.</summary>
     public void Resolve(Func<Chosen, Chosen> other) { Active = other(Active); if (Before != null) Before = other(Before); History = [.. History.Select(h => h with { State = other(h.State) })]; Save(); }

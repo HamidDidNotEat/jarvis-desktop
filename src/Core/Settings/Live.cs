@@ -57,8 +57,8 @@ public static class Live
         var all = Screens(wanted).ToList(); var s = all.FirstOrDefault(x => x[0] == screen) ?? all.FirstOrDefault(x => x[0] == "*") ?? all.FirstOrDefault(); if (s == null) return "";
         return s.Length > 2 && s[2].Length > 0 && !File.Exists(s[1]) ? s[2] : s[1];
     }
-    /// <summary>The wanted picture for the screens that are there today.</summary>
-    static string[] Usable(string[] wanted, string[] now) => [.. wanted.Where(x => !x.Contains('|')), .. Screens(now).Select(s => s[0] + "|" + FileFor(wanted, s[0]))];
+    /// <summary>The wanted picture for the screens that are there today, and for those that were there before.</summary>
+    static string[] Usable(string[] wanted, string[] now) => [.. wanted.Where(x => !x.Contains('|')), .. Screens(now).Select(s => s[0]).Union(Screens(wanted).Select(s => s[0]).Where(id => id != "*")).Select(id => id + "|" + FileFor(wanted, id))];
     /// <summary>Is it already as wanted? Pictures and files are compared by what counts, everything else exactly.</summary>
     public static bool Same(Saved now, Saved wanted) => now.Path switch { Desktop => SamePicture(now, wanted), Shell => !now.Exists || !wanted.Exists || now.Data![..3].SequenceEqual(wanted.Data![..3]), _ => now.SameAs(wanted) };
     /// <summary>Some original values are files. A spare copy of them goes next to the original values.</summary>
@@ -134,8 +134,9 @@ public sealed unsafe class WindowsItself : Os
             try
             {
                 int position, state = 0; uint color, n; Ok(((delegate* unmanaged<void*, int*, int>)T(w)[11])(w, &position)); _ = ((delegate* unmanaged<void*, uint*, int>)T(w)[9])(w, &color); _ = ((delegate* unmanaged<void*, int*, int>)T(w)[17])(w, &state); Ok(((delegate* unmanaged<void*, uint*, int>)T(w)[6])(w, &n));
-                var list = new List<string> { "position=" + position, "color=" + color.ToString("X6", CultureInfo.InvariantCulture) }; bool any = false;
-                for (uint i = 0; i < n; i++) { char* id, f; if (((delegate* unmanaged<void*, uint, char**, int>)T(w)[5])(w, i, &id) < 0) continue; string file = ((delegate* unmanaged<void*, char*, char**, int>)T(w)[4])(w, id, &f) >= 0 ? Take(f) : ""; any |= file.Length > 0; list.Add(Take(id) + "|" + file); }
+                var list = new List<string> { "position=" + position, "color=" + color.ToString("X6", CultureInfo.InvariantCulture) }; bool any = false; var at = stackalloc int[4];
+                for (uint i = 0; i < n; i++) { char* id, f; if (((delegate* unmanaged<void*, uint, char**, int>)T(w)[5])(w, i, &id) < 0) continue; if (((delegate* unmanaged<void*, char*, int*, int>)T(w)[7])(w, id, at) != 0) { Take(id); continue; }   // Windows also remembers screens that are switched off
+                    string file = ((delegate* unmanaged<void*, char*, char**, int>)T(w)[4])(w, id, &f) >= 0 ? Take(f) : ""; any |= file.Length > 0; list.Add(Take(id) + "|" + file); }
                 string kind = "picture"; if ((state & 2) != 0) { kind = "slideshow"; if (Folder(w) is { } folder) list.Insert(2, "folder=" + folder); else kind = "picture"; } else if (!any) kind = "color"; list.Insert(2, "kind=" + kind); return [.. list];
             }
             finally { Drop(w); }
@@ -160,6 +161,10 @@ public sealed unsafe class WindowsItself : Os
         try { if (((delegate* unmanaged<void*, uint, void**, int>)T(items)[8])(items, 0, &first) < 0) return null; char* name; int hr = ((delegate* unmanaged<void*, int, char**, int>)T(first)[5])(first, unchecked((int)0x80058000), &name); Drop(first); string path = hr < 0 ? "" : Take(name); return Directory.Exists(path) ? path : File.Exists(path) ? Path.GetDirectoryName(path) : null; }
         finally { Drop(items); }
     }
+
+    // ---- strips of programs that were killed. Explorer forgets them the next time any bar comes or goes, so one comes and goes
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint CreateWindowExW(uint ex, string cls, string? title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint p); [DllImport("user32.dll")] static extern bool DestroyWindow(nint h);
+    public static void ForgetDeadStrips() { nint h = CreateWindowExW(0x80, "Static", null, 0x80000000, 0, 0, 0, 0, 0, 0, 0, 0); if (h == 0) return; var d = new AppBar { Size = sizeof(AppBar), Hwnd = h, Message = 0x8011, Edge = 1 }; if (SHAppBarMessage(0, ref d) != 0) { SHAppBarMessage(3, ref d); SHAppBarMessage(1, ref d); } DestroyWindow(h); }
 
     // ---- telling everybody
     static void Tell(string what) => SendMessageTimeoutW(0xFFFF, 0x1A, 0, what, 2, 400, out _);

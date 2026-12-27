@@ -136,6 +136,7 @@ public sealed class SettingsEngine(string folder)
             }
             if (plan.Any(c => c.Wanted.Path.StartsWith(Live.Root, StringComparison.Ordinal))) Live.Os.Settle();
         }
+        foreach (var o in Originals) if (!refused.Contains(o.Id) && TryRead(o.Place) == null) refused.Add(o.Id);                    // nobody knows whether it is back: then it is not, and its original stays in the file
         foreach (var c in Plan(wanted)) if (!refused.Contains(c.Wanted.Id)) refused.Add(c.Wanted.Id);
         if (done.Count > 0) Live.Os.Announce(done.Any(d => Catalogue.Of(d.Wanted.Id)?.Group == "Colors"), done.Any(d => d.Wanted.Path.EndsWith(@"Explorer\Advanced", StringComparison.Ordinal)));
         if (wanted.Count == 0 && refused.Count == 0) Forget();

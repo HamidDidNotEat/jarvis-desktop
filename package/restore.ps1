@@ -24,10 +24,13 @@ public static class Jd {
         [PreserveSig] int GetId(uint i, [MarshalAs(UnmanagedType.LPWStr)] out string id); [PreserveSig] int GetCount(out uint n); [PreserveSig] int GetRect(IntPtr id, IntPtr r); [PreserveSig] int SetColor(uint c); [PreserveSig] int GetColor(out uint c); [PreserveSig] int SetPosition(int p); [PreserveSig] int GetPosition(out int p); }
     [ComImport, Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")] class Wall { }
     public static void Accent(uint start, uint accent) { try { Pref p; if (GetPref(out p, false) >= 0) { p.Start = start; p.Accent = accent; SetPref(ref p, true); } } catch (EntryPointNotFoundException) { } }
-    public static void Effect(string name, bool on) { if (name == "MinimizeAnimation") SpiArray(0x49, 8, new int[] { 8, on ? 1 : 0 }, 3); else Spi(0x1043, 0, new IntPtr(on ? 1 : 0), 3); }
-    public static void TaskbarHides(bool on) { AppBar d = new AppBar(); d.Size = Marshal.SizeOf(typeof(AppBar)); d.Hwnd = FindWindow("Shell_TrayWnd", null); d.Value = new IntPtr(on ? 1 : 2); SHAppBarMessage(10, ref d); }
-    public static void PlainColor(uint c) { ((IWall)new Wall()).SetColor(c); SpiText(0x14, 0, "", 3); }
-    public static void Picture(int position, string[] ids, string[] files) { IWall w = (IWall)new Wall(); w.SetPosition(position); bool same = true; foreach (string f in files) if (f != files[0]) same = false; if (same) { w.SetWallpaper(null, files[0]); return; } for (int i = 0; i < ids.Length; i++) w.SetWallpaper(ids[i], files[i]); }
+    public static bool Effect(string name, bool on) { return name == "MinimizeAnimation" ? SpiArray(0x49, 8, new int[] { 8, on ? 1 : 0 }, 3) : Spi(0x1043, 0, new IntPtr(on ? 1 : 0), 3); }
+    public static bool TaskbarHides(bool on) { AppBar d = new AppBar(); d.Size = Marshal.SizeOf(typeof(AppBar)); d.Hwnd = FindWindow("Shell_TrayWnd", null); if (d.Hwnd == IntPtr.Zero) return false; d.Value = new IntPtr(on ? 1 : 2); SHAppBarMessage(10, ref d); return (SHAppBarMessage(4, ref d).ToInt64() & 1) == (on ? 1 : 0); }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint ex, string c, string t, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l); [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+    public static void NoStrips() { IntPtr h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, "JarvisDesktop.Space", null)) != IntPtr.Zero) { AppBar d = new AppBar(); d.Size = Marshal.SizeOf(typeof(AppBar)); d.Hwnd = h; SHAppBarMessage(1, ref d); } }
+    public static void ForgetDeadStrips() { IntPtr h = CreateWindowEx(0x80, "Static", null, 0x80000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); AppBar d = new AppBar(); d.Size = Marshal.SizeOf(typeof(AppBar)); d.Hwnd = h; d.Message = 0x8011; d.Edge = 1; if (SHAppBarMessage(0, ref d) != IntPtr.Zero) { SHAppBarMessage(3, ref d); SHAppBarMessage(1, ref d); } DestroyWindow(h); }
+    public static bool PlainColor(uint c) { ((IWall)new Wall()).SetColor(c); return SpiText(0x14, 0, "", 3); }
+    public static bool Picture(int position, string[] ids, string[] files) { IWall w = (IWall)new Wall(); if (w.SetPosition(position) < 0) return false; bool same = true; foreach (string f in files) if (f != files[0]) same = false; if (same) return w.SetWallpaper(null, files[0]) >= 0; bool any = false; for (int i = 0; i < ids.Length; i++) any = w.SetWallpaper(ids[i], files[i]) >= 0 || any; return any; }
     public static void PlainWindows() { EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h)) { uint v = 0; DwmSetWindowAttribute(h, 33, ref v, 4); v = 0xFFFFFFFF; DwmSetWindowAttribute(h, 35, ref v, 4); DwmSetWindowAttribute(h, 36, ref v, 4); } return true; }, IntPtr.Zero); }
     public static void Tell(string what) { IntPtr r; SendMessageTimeout(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, what, 2, 400, out r); }
     public static IntPtr Load(string file) { IntPtr k; int e = RegLoadAppKeyW(file, out k, 0xF003F, 0, 0); if (e != 0) throw new Exception("private registry file: " + e); return k; }
@@ -77,14 +80,14 @@ function Set-WindowsBack($v) {
     $d = @($v.Data); $name = ($v.Path -split '\\')[1]
     if ($test -and $name -ne 'Terminal') { "  (test) $($v.Id): $(@{ Effects = 'animation'; Taskbar = 'taskbar'; Colors = 'accent color'; Desktop = 'picture' }[$name]) would go back to $($d -join ', ')"; return }
     switch ($name) {
-        'Effects' { [Jd]::Effect($v.Name, $d[0] -eq '1'); "  animations: $(if ($d[0] -eq '1') { 'on' } else { 'off' })" }
-        'Taskbar' { [Jd]::TaskbarHides($d[0] -eq '1'); "  taskbar: $(if ($d[0] -eq '1') { 'hides itself, as before' } else { 'always there' })" }
+        'Effects' { if (-not [Jd]::Effect($v.Name, $d[0] -eq '1')) { throw 'refused' }; "  animations: $(if ($d[0] -eq '1') { 'on' } else { 'off' })" }
+        'Taskbar' { if (-not [Jd]::TaskbarHides($d[0] -eq '1')) { throw 'refused' }; "  taskbar: $(if ($d[0] -eq '1') { 'hides itself, as before' } else { 'always there' })" }
         'Colors'  { [Jd]::Accent([Convert]::ToUInt32($d[0], 16), [Convert]::ToUInt32($d[1], 16)); '  accent color' }
         'Desktop' {
             $say = @{}; foreach ($x in $d | Where-Object { $_ -notmatch '\|' }) { $k, $w = $x -split '=', 2; $say[$k] = $w }
-            if ($say.kind -eq 'color') { [Jd]::PlainColor([Convert]::ToUInt32($say.color, 16)); '  desktop: a plain color'; break }
+            if ($say.kind -eq 'color') { if (-not [Jd]::PlainColor([Convert]::ToUInt32($say.color, 16))) { throw 'refused' }; '  desktop: a plain color'; break }
             $ids = @(); $files = @(); foreach ($x in $d | Where-Object { $_ -match '\|' }) { $s = $x -split '\|'; $ids += $s[0]; $files += $(if ($s.Count -gt 2 -and -not (Test-Path -LiteralPath $s[1])) { $s[2] } else { $s[1] }) }
-            if ($files.Count) { [Jd]::Picture([int]$say.position, $ids, $files); "  desktop picture: $(Split-Path $files[0] -Leaf)" }
+            if ($files.Count) { if (-not [Jd]::Picture([int]$say.position, $ids, $files)) { throw 'refused' }; "  desktop picture: $(Split-Path $files[0] -Leaf)" }
             if ($say.kind -eq 'slideshow') { '  Your slideshow has to be switched on again: Settings, Personalization, Background.' }
         }
         'Terminal' { if ($d.Count -gt 3 -and (Test-Path -LiteralPath $d[3])) { $file = if ($test) { Join-Path (Split-Path $Folder) 'terminal.json' } else { "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json" }; if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file "$file.before-restore" -Force; Copy-Item -LiteralPath $d[3] $file -Force; '  Windows Terminal: its settings from before' } } }
@@ -97,10 +100,11 @@ $live = @($saved | Where-Object { $_.Path -like 'WINDOWS\*' }); $plain = @($save
 if ($Show) { "Would put back $($live.Count) things through Windows itself and these values:"; foreach ($v in $plain) { $now = Read-Now $v; if ($now -cne (Want $v)) { "  {0}: {1} -> {2}" -f $v.Id, $now, (Want $v) } }; return }
 
 if (-not $test) {
-    'Closing the app ...'; Get-Process JarvisDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $Keep } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; [Jd]::PlainWindows()      # bar, dock and the strip at the top disappear with it
+    'Closing the app ...'; [Jd]::NoStrips(); Get-Process JarvisDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $Keep } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; [Jd]::ForgetDeadStrips(); [Jd]::PlainWindows()      # bar, dock and the strip at the top disappear with it
     Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Jarvis Desktop' -ErrorAction SilentlyContinue                                                            # it no longer starts with Windows
-    foreach ($f in 'desk.json', 'order.json') { $at = Join-Path $Folder $f; if (Test-Path -LiteralPath $at) { Move-Item -LiteralPath $at "$at.old" -Force } }                                 # and it will not put the look on again
+    foreach ($f in 'desk.json', 'order.json', 'icons.json') { $at = Join-Path $Folder $f; if (Test-Path -LiteralPath $at) { Move-Item -LiteralPath $at "$at.old" -Force } }                                 # and it will not put the look on again
 }
+if (-not $test) { $we = (Get-ItemProperty 'HKCU:\Software\WallpaperEngine' -ErrorAction SilentlyContinue).installPath; if ($we -and (Test-Path -LiteralPath $we) -and (Get-Process wallpaper64, wallpaper32 -ErrorAction SilentlyContinue)) { & $we -control play; '  Wallpaper Engine plays again' } }
 if (-not $saved.Count) { 'Nothing to put back: the app has not changed any Windows setting, or everything is back already.'; return }
 $bad = @(); foreach ($v in $live) { try { Set-WindowsBack $v } catch { $bad += $v.Id } }; if (-not $test) { Start-Sleep 1 }
 $back = 0

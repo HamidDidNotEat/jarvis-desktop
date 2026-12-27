@@ -34,6 +34,8 @@ sealed class Hub : SynchronizationContext, IDisposable
         try { var d = new COPYDATA { Kind = 1, Bytes = text.Length * 2, Data = copy }; return SendMessageTimeout(h, 0x4A, 0, ref d, 2, 3000, out _) != 0; } finally { Marshal.FreeHGlobal(copy); }
     }
 
+    public static bool IsThere(string name) => FindWindow(name, null) != 0;
+
     nint Handle(nint h, uint m, nint w, nint l)
     {
         try
