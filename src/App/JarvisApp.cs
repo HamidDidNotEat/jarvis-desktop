@@ -29,7 +29,7 @@ sealed class JarvisApp : IDisposable
         _canvas = new(new CanvasOptions { Log = t => Log.Write("Canvas: " + t), Hidden = hidden, EachPicture = Frames.Step, Room = _bars.RoomOn }); _canvas.Opened += () => _bars.CanvasOpen = true; _canvas.Closed += () => _bars.CanvasOpen = false; Frames.Others = () => _canvas.Flying;
         _desk = new(dataFolder, (from, to) => { if (_desk == null) return; Log.Write($"{(Practice ? "Practice" : "Change")}: {from.Id} -> {to.Id}"); Wear(to); }); _look = Looks.Of(_desk.Active);
         hub.OnHotkey = id => { switch (id) { case 1: _canvas.Toggle(); break; case 6: _bars.Launch(); break; default: _canvas.Fly((Direction)(id - 2)); break; } };
-        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); Wear(_desk.Active);
+        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); if (_desk.Active.IsMyWindows && _engine.Originals.Count == 0) Dress(_look); else Wear(_desk.Active);
         if (_desk.Active.IsMyWindows) Own();
     }
 

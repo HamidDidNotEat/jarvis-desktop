@@ -1,0 +1,21 @@
+﻿JARVIS DESKTOP
+
+Start       Double-click JarvisDesktop.exe. Choose a look, click "Use this look", then "Change Windows".
+            You have 15 seconds to say "Keep it". Without an answer, your old look comes back.
+
+Keys        Alt+Space                 find and start programs   (> run   / files   : emoji)
+            Ctrl+Alt+J                all windows at once: wheel = zoom, drag = move, click = go there, Esc = back
+            Ctrl+Alt+Win+arrow        fly to the next window
+            You can change them on the page "This app".
+
+Go back     In the app: page "Go back". Or right-click the icon next to the clock.
+            If the app does not work any more: double-click "Put everything back.cmd".
+
+Windows     The Windows taskbar only hides itself. Press the Windows key, or the small arrow on the bar, and it is there.
+
+Remove it   Page "This app", "Put everything back". Then close the app and delete this folder.
+            Its own data is in  %LOCALAPPDATA%\Jarvis Desktop
+
+ONLY IN THE VIRTUAL MACHINE
+"Test everything (VM only).cmd" tries all looks by itself, takes pictures, puts everything back and compares
+every value. It takes about one minute. Then the report is in the clipboard: paste it into the chat with Claude.

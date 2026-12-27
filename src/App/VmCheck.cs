@@ -22,28 +22,36 @@ static class VmCheck
 
     public static bool IsVm { get { using var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS"); return k?.GetValue("SystemProductName") as string == "Virtual Machine"; } }
 
+    /// <summary>For the test of this test: everything runs against the pretend Windows, nothing is seen, no pictures, no boxes, the clipboard stays as it is.</summary>
+    static readonly string? Fake =
+#if DEBUG
+        Environment.GetEnvironmentVariable("JARVIS_PRETEND");
+#else
+        null;
+#endif
+    static int Box(string text, string title, uint kind) => Fake != null ? 6 : Win32.MessageBox(0, text, title, kind);
     static StringBuilder _text = new(); static string _folder = ""; static readonly List<string> Bad = [];
     static void Say(string line) { _text.AppendLine(line); File.WriteAllText(Path.Combine(_folder, "report.txt"), _text.ToString()); Log.Write("Check: " + line); }
     static void Check(string what, bool good, string? more = null) { Say($"  {(good ? "ok   " : "WRONG")} {what}{(more == null ? "" : ": " + more)}"); if (!good) Bad.Add(what); }
 
     public static int Run()
     {
-        if (!IsVm) { Win32.MessageBox(0, "This test really changes Windows, so it only runs in the virtual machine.\n\nNothing was changed.", "Jarvis Desktop", 0x30); return 2; }
-        if (Win32.MessageBox(0, "This tries every look for real, takes pictures and then puts everything back. It takes about two minutes.\n\nPlease do not touch the mouse during that time. Start?", "Jarvis Desktop: test in the virtual machine", 0x24) != 6) return 0;
-        _folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Jarvis report"); Directory.CreateDirectory(_folder); foreach (string f in Directory.GetFiles(_folder)) File.Delete(f);
+        if (!IsVm && Fake == null) { Win32.MessageBox(0, "This test really changes Windows, so it only runs in the virtual machine.\n\nNothing was changed.", "Jarvis Desktop", 0x30); return 2; }
+        if (Box("This tries every look for real, takes pictures and then puts everything back. It takes about two minutes.\n\nPlease do not touch the mouse during that time. Start?", "Jarvis Desktop: test in the virtual machine", 0x24) != 6) return 0;
+        _folder = Fake != null ? Path.Combine(Fake, "report") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Jarvis report"); Directory.CreateDirectory(_folder); foreach (string f in Directory.GetFiles(_folder)) File.Delete(f);
         string data = Path.Combine(Path.GetTempPath(), "Jarvis check"); if (Directory.Exists(data)) Directory.Delete(data, true); Directory.CreateDirectory(data); Log.Start(data);
         if (Hub.Tell(Hub.Background, "quit")) Thread.Sleep(2500);
-        if (new SettingsEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis Desktop")).Originals.Count > 0) { Win32.MessageBox(0, "A look is in use. Please put everything back in the app first (page \"Go back\"), then start this test again.", "Jarvis Desktop", 0x30); return 3; }
+        if (Fake == null && new SettingsEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jarvis Desktop")).Originals.Count > 0) { Win32.MessageBox(0, "A look is in use. Please put everything back in the app first (page \"Go back\"), then start this test again.", "Jarvis Desktop", 0x30); return 3; }
         using var hub = new Hub(Hub.Window); SynchronizationContext.SetSynchronizationContext(hub); var done = All(hub, data); done.ContinueWith(_ => hub.Post(_ => Win32.PostQuitMessage(0), null), TaskScheduler.Default); Hub.Loop();
         if (done.Exception is { } e) { Bad.Add("stopped"); Say("STOPPED BY AN ERROR: " + e.InnerException); }
         Say(""); Say(Bad.Count == 0 ? "RESULT: all fine." : $"RESULT: {Bad.Count} wrong: " + string.Join("; ", Bad)); Say(""); Say("The log of the app:"); try { Say(File.ReadAllText(Path.Combine(data, "log.txt"))); } catch (IOException) { }
-        Copy(_text.ToString()); Win32.MessageBox(0, (Bad.Count == 0 ? "All fine." : $"{Bad.Count} things are not right yet.") + "\n\nThe folder \"Jarvis report\" is on this desktop, with pictures.\nThe text of the report is in the clipboard: you can paste it into the chat with Claude right now.", "Jarvis Desktop: the test is done", 0x40); return Bad.Count == 0 ? 0 : 1;
+        if (Fake == null) Copy(_text.ToString()); Box((Bad.Count == 0 ? "All fine." : $"{Bad.Count} things are not right yet.") + "\n\nThe folder \"Jarvis report\" is on this desktop, with pictures.\nThe text of the report is in the clipboard: you can paste it into the chat with Claude right now.", "Jarvis Desktop: the test is done", 0x40); return Bad.Count == 0 ? 0 : 1;
     }
 
     static async Task All(Hub hub, string data)
     {
         JsonElement state = default; int told = 0; hub.OnText = t => { if (!t.StartsWith('{')) return; using var d = JsonDocument.Parse(t); state = d.RootElement.Clone(); told++; };
-        Process? app = null; void Start() => app = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--background --data \"{data}\""));
+        Process? app = null; void Start() => app = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--background --data \"{data}\"" + (Fake != null ? " --test-port 9555" : "")));
         async Task Ask(object what, int wait) { int before = told; Hub.Tell(Hub.Background, JsonSerializer.Serialize(what)); for (int i = 0; i < 100 && told == before; i++) await Task.Delay(50); for (int i = 0; i < 100 && state.ValueKind == JsonValueKind.Object && state.GetProperty("state").TryGetProperty("changing", out var c) && c.GetBoolean(); i++) await Task.Delay(100); await Task.Delay(wait); }
         using (var v = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")!) Say($"Jarvis Desktop {typeof(VmCheck).Assembly.GetName().Version?.ToString(3)}, {DateTime.Now:yyyy-MM-dd HH:mm}, Windows {v.GetValue("CurrentBuild")}.{v.GetValue("UBR")}, {CultureInfo.InstalledUICulture.Name}, remote session {GetSystemMetrics(0x1000) != 0}");
         var start = Everything(); var icons = IconPlaces.Read(); Say($"{start.Count} values noted, {icons.Count} icons on the desktop, screens: {Screens()}"); Shot("0-before"); Say("");
@@ -58,7 +66,7 @@ static class VmCheck
         }
         Say(""); Say("Everything back, by the app"); await Ask(new { cmd = "goodbye" }, 2500); Compare(start, Everything()); await Icons(icons); Shot("8-after"); Hub.Tell(Hub.Background, "quit"); await Task.Delay(2000); Check("the app has ended", app!.HasExited);
         Say(""); Say("Everything back, without the app: it is killed in the middle, then the script runs"); foreach (string f in new[] { "desk.json", "app.json" }) File.Delete(Path.Combine(data, f)); Start(); await Task.Delay(2500); await Ask(new { cmd = "apply", look = new { id = "workbench", variant = (string?)null, tunes = new { } }, real = true }, 2500); await Ask(new { cmd = "keep", title = "Workbench" }, 600); app!.Kill(); await Task.Delay(800);
-        using (var p = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(AppContext.BaseDirectory, "restore.ps1")}\" -Folder \"{data}\" -Keep {Environment.ProcessId}") { RedirectStandardOutput = true, CreateNoWindow = true })!) { string o = await p.StandardOutput.ReadToEndAsync(); await p.WaitForExitAsync(); foreach (string l in o.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Say("        " + l.TrimEnd()); Check("the script says that it worked", p.ExitCode == 0); }
+        using (var p = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(AppContext.BaseDirectory, "restore.ps1")}\" -Folder \"{data}\" -Keep {Environment.ProcessId}" + (Fake != null ? $" -Hive \"{Path.Combine(Fake, "private.hive")}\"" : "")) { RedirectStandardOutput = true, CreateNoWindow = true })!) { string o = await p.StandardOutput.ReadToEndAsync(); await p.WaitForExitAsync(); foreach (string l in o.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Say("        " + l.TrimEnd()); Check("the script says that it worked", p.ExitCode == 0); }
         await Task.Delay(2500); Compare(start, Everything()); await Icons(icons); Shot("9-after-script");
     }
 
@@ -77,11 +85,14 @@ static class VmCheck
         foreach (var e in Catalogue.All.Where(e => e.Path.StartsWith(Live.Root, StringComparison.Ordinal))) all["Windows: " + e.Label] = Live.Read(new(e.Id, e.Path, e.Name)).Text; if (Terminal.There) all["Windows Terminal, the whole file"] = File.ReadAllText(Terminal.File); return all;
     }
     static string Screens() => string.Join(" and ", Bars.Bars.Areas()); static string Tray() { nint h = Win32.FindWindow("Shell_TrayWnd", null); return Win32.GetWindowRect(h, out var r) ? $"{r.Left},{r.Top} {r.Width}x{r.Height}" : "nowhere"; }
-    static double Memory(Process p) { p.Refresh(); return p.PrivateMemorySize64 / 1048576.0; }
+    [StructLayout(LayoutKind.Sequential)] struct Counters { public uint Size, Faults; public nuint A, B, C, D, E, F, G, H, Private, InMemory; public ulong Shared; } [DllImport("kernel32.dll")] static extern bool K32GetProcessMemoryInfo(nint process, ref Counters c, uint size);
+    /// <summary>What belongs only to this program and is really in memory: the same number as in the Task Manager.</summary>
+    static double Memory(Process p) { var c = new Counters { Size = (uint)Marshal.SizeOf<Counters>() }; return K32GetProcessMemoryInfo(p.Handle, ref c, c.Size) ? c.InMemory / 1048576.0 : -1; }
 
     /// <summary>A picture of all screens as the user sees them, at half size.</summary>
     static unsafe void Shot(string name)
     {
+        if (Fake != null) { Say("        (picture " + name + ")"); return; }
         int x = GetSystemMetrics(76), y = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79); var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), w); BitConverter.TryWriteBytes(head.AsSpan(8), -h); head[12] = 1; head[14] = 32;
         nint screen = GetDC(0), dc = CreateCompatibleDC(screen), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map); try { BitBlt(dc, 0, 0, w, h, screen, x, y, 0x40CC0020); using var all = Photo.Of(new ReadOnlySpan<byte>((void*)bits, w * h * 4), w, h); using var half = all.Part(0, 0, w, h, w / 2, h / 2); half.SaveJpeg(Path.Combine(_folder, name + ".jpg"), 84); }
         catch (Exception e) { Say("        no picture: " + e.Message); } finally { SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ReleaseDC(0, screen); }

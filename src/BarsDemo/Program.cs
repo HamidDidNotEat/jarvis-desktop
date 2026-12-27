@@ -22,6 +22,7 @@ static class Program
         if (a.Contains("--facts")) return Facts();
         if (a.Contains("--weigh")) return Weigh();
         if (a.Contains("--music")) return Music();
+        if (Opt("cycle-bars") is { } times) return CycleBars(int.Parse(times));
         if (a.Contains("--cycle")) return Cycle();
         if (Opt("all-icons") is { } sheet) { var names = Icons.All.Keys.ToList(); using var p = new Paper(13 * 74, (names.Count + 12) / 13 * 74); p.Draw(d => { d.Fill(Box.At(0, 0, p.Width, p.Height), 0, 0xFF1E3712); for (int i = 0; i < names.Count; i++) d.Icon(names[i], i % 13 * 74 + 13, i / 13 * 74 + 13, 48, 0xFFF1F3F0); }); Bmp.Save(p, sheet); Console.WriteLine(string.Join(" ", names)); return 0; }
         if (a.Contains("--starts")) return Starts();
@@ -53,6 +54,12 @@ static class Program
         Who("before pictures"); var dots = new byte[48 * 48 * 4]; Round("picture shown", () => { using var p = new Paper(900, 60); using var q = new Picture(dots, 48, 48); p.Draw(d => d.Show(q, Box.At(3, 3, 48, 48))); }); Who("after"); Round("picture as brush", () => { using var p = new Paper(900, 60); using var q = new Picture(dots, 48, 48); p.Draw(d => d.Fill(Box.At(3, 3, 400, 48), 20, q, Box.At(0, 0, 500, 60))); }); Who("after");
         Sheet.Hidden = true; Round("window", () => { using var e = new Edge(() => { }); e.At(new() { Right = 400, Bottom = 2 }); }); Who("after");
         using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Hidden = true, Log = Console.WriteLine }); Who("bars made"); var on = Show.Style("island float", "9DBD94 10200C 182C0F"); Round("bar and dock", () => { bars.Show(on); Show.Pump(500); bars.Show(on with { Bar = "taskbar", Dock = "none" }); }); return 0;
+    }
+    /// <summary>The whole bar, dock and launcher again and again: after some rounds the memory has to stay where it is.</summary>
+    static int CycleBars(int times)
+    {
+        using var bars = new Bars(new() { Folder = Path.Combine(Path.GetTempPath(), "jarvis-bars-test"), StartHelper = Show.Helper, Hidden = true, Only = _ => false, Log = Console.WriteLine }); var on = Show.Style("island float", "9DBD94 10200C 182C0F"); var line = new List<string>(); const nint me = -1;
+        for (int i = 1; i <= times; i++) { bars.Show(on); Show.Pump(120); bars.Launch(bars.Stages[0]); Show.Pump(330); bars.Launch(bars.Stages[0]); Show.Pump(330); bars.Show(on with { Bar = "taskbar", Dock = "none" }); GC.Collect(); GC.WaitForPendingFinalizers(); if (i % 5 == 0) line.Add($"{i}: {Memory()} MB, {GetGuiResources(me, 0)} drawing objects, {Process.GetCurrentProcess().HandleCount} handles"); } Console.WriteLine(string.Join("\n", line)); return 0;
     }
     /// <summary>Builds the bar 60 times from zero and checks at random moments that nothing on it is missing.</summary>
     static int Starts()
