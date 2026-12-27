@@ -11,4 +11,8 @@
     <!-- Downloaded packages stay in this folder on E:, not in the user folder on C: -->
     <RestorePackagesPath>$(MSBuildThisFileDirectory).packages</RestorePackagesPath>
   </PropertyGroup>
+  <!-- A finished program never tells where it was built: folder names can hold the name of a person. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PathMap>$(MSBuildThisFileDirectory)=/jarvis-desktop/,$([System.IO.Path]::GetTempPath())=/build/</PathMap>
+  </PropertyGroup>
 </Project>

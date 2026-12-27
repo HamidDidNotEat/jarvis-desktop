@@ -16,7 +16,7 @@ window.DATA = {
   // Whatever Wallpaper Engine shows. The app replaces picture and colors with what is really on the screen.
   engine: { name: 'Animated', accent: '#e2cfa6', on: '#16181b', tint: '36 39 43', ground: '#111315', veil: 62, src: 'saturn.jpg' },
   looks: [
-    { id: 'monolith', name: 'Monolith', line: 'The desktop from the video. A glass bar and dock, with colors taken from the picture.',
+    { id: 'monolith', name: 'Monolith', line: 'Like the Monolith shell on Linux. A glass bar and dock, with colors taken from the picture.',
       variants: [{ id: 'forest', name: 'Forest', wall: 'forest' }, { id: 'city', name: 'Blue city', wall: 'city' }, { id: 'grey', name: 'Grey forest', wall: 'grey' }],
       bar: 'island', dock: 'float', corners: 8, titles: 'none', glass: true, dark: true, motion: 'soft', moving: true, screens: true },
     { id: 'saturn', name: 'Saturn', line: 'Quiet and dark. Two small corners, no dock, a lot of empty space.',
