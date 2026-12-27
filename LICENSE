@@ -1,0 +1,18 @@
+Jarvis Desktop License
+
+Copyright (c) 2026 the author of Jarvis Desktop. All rights reserved.
+
+You may
+- look at the code and learn from it,
+- download, build and use the app for yourself, for free.
+
+Without written permission of the author you may not
+- sell the app or parts of it, or use them in something that is sold,
+- publish the app, parts of it or a changed version somewhere else.
+What the terms of GitHub allow on GitHub, for example a fork, is not affected.
+
+The app comes as it is, without any warranty. As far as the law allows it, the
+author is not liable for damage that comes from using it.
+
+Parts made by others keep their own licenses: the .NET runtime (MIT) and the
+Microsoft WebView2 SDK. Their texts are in the downloads.

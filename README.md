@@ -73,3 +73,7 @@ Press `Ctrl+Alt+F10` at that moment. A report with the problems and their causes
 The ideas come from the [Monolith](https://github.com/apolloKapa/monolith) shell, from DriftWM and from Spatial Canvas. No code of them is used. The app is built with [.NET](https://dotnet.microsoft.com) and [WebView2](https://developer.microsoft.com/microsoft-edge/webview2) by Microsoft, and was written with [Claude Code](https://claude.com/claude-code).
 
 Windows, Steam and Wallpaper Engine belong to their owners. This project has no connection to them.
+
+## License
+
+You may look at the code and use the app for yourself, for free. Selling it or publishing it somewhere else needs permission. The exact words are in [LICENSE](LICENSE).
