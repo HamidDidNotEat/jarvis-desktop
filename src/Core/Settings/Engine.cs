@@ -106,6 +106,9 @@ public sealed class SettingsEngine(string folder)
     public Action<int>? BeforeWrite;
 
     static Saved Read(Place p) => p.Path.StartsWith(Live.Root, StringComparison.Ordinal) ? Live.Read(p) : Reg.Read(p);
+    /// <summary>Null when Windows does not tell the value. What cannot be read cannot be saved, so it is never changed either.</summary>
+    static Saved? TryRead(Place p) { try { return Read(p); } catch (Exception e) when (Refusal(e)) { return null; } }
+    static bool Refusal(Exception e) => e is UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or NotSupportedException or FormatException;
     static void Write(Saved v) { if (v.Path.StartsWith(Live.Root, StringComparison.Ordinal)) Live.Write(v); else Reg.Write(v); }
 
     public List<Saved> Originals => File.Exists(OriginalsFile) ? JsonSerializer.Deserialize<List<Saved>>(File.ReadAllBytes(OriginalsFile), Json) ?? [] : [];
@@ -115,12 +118,12 @@ public sealed class SettingsEngine(string folder)
     {
         var by = wanted.ToDictionary(w => w.Id); var targets = new List<Saved>(wanted);
         foreach (var o in Originals) if (!by.ContainsKey(o.Id) && !(Catalogue.Of(o.Id)?.Follows is { } leader && by.ContainsKey(leader))) targets.Add(o);
-        return targets.OrderBy(t => Catalogue.Order(t.Id)).Select(t => new Change(Read(t.Place), t)).Where(c => !Live.Same(c.Now, c.Wanted)).ToList();
+        return targets.OrderBy(t => Catalogue.Order(t.Id)).Select(t => (Now: TryRead(t.Place), Target: t)).Where(x => x.Now != null && !Live.Same(x.Now, x.Target)).Select(x => new Change(x.Now!, x.Target)).ToList();
     }
 
     public Outcome Reach(IReadOnlyList<Saved> wanted)
     {
-        KeepOriginals(wanted); var done = new List<Change>(); var refused = new List<string>(); int n = 0;
+        var done = new List<Change>(); var refused = wanted.Where(w => TryRead(w.Place) == null).Select(w => w.Id).ToList(); if (refused.Count > 0) wanted = [.. wanted.Where(w => !refused.Contains(w.Id))]; KeepOriginals(wanted); int n = 0;
         // Windows changes some values itself when another one changes (one accent color, twelve values). So look again until nothing is left to do.
         for (int round = 0; round < 3; round++)
         {
@@ -129,7 +132,7 @@ public sealed class SettingsEngine(string folder)
             {
                 BeforeWrite?.Invoke(n++);
                 try { Write(c.Wanted); if (!done.Any(d => d.Wanted.Id == c.Wanted.Id)) done.Add(c); }
-                catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or NotSupportedException) { refused.Add(c.Wanted.Id); }   // one refused value must not stop the others, but the app has to say it
+                catch (Exception e) when (Refusal(e)) { refused.Add(c.Wanted.Id); }   // one refused value must not stop the others, but the app has to say it
             }
             if (plan.Any(c => c.Wanted.Path.StartsWith(Live.Root, StringComparison.Ordinal))) Live.Os.Settle();
         }
@@ -147,7 +150,7 @@ public sealed class SettingsEngine(string folder)
     {
         var have = Originals; var known = have.Select(v => v.Id).ToHashSet(); var ids = wanted.Select(w => w.Id).ToHashSet();
         var places = wanted.Select(w => w.Place).Concat(Catalogue.All.Where(e => e.Follows is { } f && ids.Contains(f)).Select(e => new Place(e.Id, e.Path, e.Name)));
-        var fresh = places.Where(p => known.Add(p.Id)).Select(Read).Select(v => Live.Keep(v, folder)).ToList();
+        var fresh = places.Where(p => known.Add(p.Id)).Select(TryRead).OfType<Saved>().Select(v => Live.Keep(v, folder)).ToList();
         if (fresh.Count == 0) return; have.AddRange(fresh); Files.Write(OriginalsFile, JsonSerializer.SerializeToUtf8Bytes(have, Json));
     }
 

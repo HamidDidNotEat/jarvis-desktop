@@ -42,7 +42,7 @@ window.DATA = {
     { key: 'screens', part: 'bar', icon: 'monitor', name: 'On every screen', line: 'Off: only on the main screen.', type: 'switch' },
     { key: 'dock', part: 'dock', icon: 'dock', name: 'Dock', line: 'Your apps, one click away.', type: 'choice', options: [['float', 'Floating'], ['side', 'Left side'], ['none', 'No dock']] },
     { key: 'corners', part: 'windows', icon: 'corner', name: 'Window corners', line: 'How round every window is.', type: 'choice', options: [[0, 'Square'], [4, 'Slightly round'], [8, 'Round']] },
-    { key: 'titles', part: 'windows', icon: 'window', name: 'Title bars', line: 'Only the terminal can hide its title bar. Other programs keep theirs.', type: 'choice', options: [['none', 'Hidden in the terminal'], ['tinted', "In the look's color"], ['dark', 'Normal']] },
+    { key: 'titles', part: 'windows', icon: 'window', name: 'Title bars', line: 'Only the terminal can hide its title bar. Then Win and an arrow moves it.', type: 'choice', options: [['none', 'Hidden in the terminal'], ['tinted', "In the look's color"], ['dark', 'Normal']] },
     { key: 'motion', part: 'motion', icon: 'motion', name: 'Motion', line: 'Soft and quick are for the canvas, the bar and the dock. Windows itself can only switch its movements on or off.', type: 'choice', options: [['soft', 'Soft'], ['quick', 'Quick'], ['off', 'Off']] },
     { key: 'wall', part: 'wallpaper', icon: 'image', name: 'Picture', line: 'Each one brings its own colors.', type: 'picture' },
     { key: 'moving', part: 'wallpaper', icon: 'play', name: 'Moving wallpaper', line: 'Off: Wallpaper Engine stands still and saves the graphics card some work.', type: 'switch' }

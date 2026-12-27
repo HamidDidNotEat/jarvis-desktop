@@ -59,6 +59,8 @@ static class Program
         string gone = Path.Combine(work, "gone.jpg"); File.WriteAllText(gone, "x"); Fake.Picture = ["position=5", "color=000000", "kind=picture", @"\\?\left|" + gone, @"\\?\right|" + gone]; engine.Reach(Want(looks[0])); File.Delete(gone); var r = engine.PutEverythingBack(); Expect(r.Refused.Count == 0 && Fake.Picture[3].Contains("wallpaper-"), "the spare copy of the picture should be used: " + Fake.Picture[3]); Fake.Reset(); foreach (var v in real) Reg.Write(v); Expect(Dump() == start, "start state");
         // 5. the terminal: only our lines go back when the user has changed something else in between
         engine.Reach(Want(looks[0])); Expect(File.ReadAllText(Terminal.File).Contains("\"focus\""), "terminal without title bar"); File.WriteAllText(Terminal.File, File.ReadAllText(Terminal.File).Replace("\"dark\"", "\"light\"")); engine.PutEverythingBack(); string t = File.ReadAllText(Terminal.File); Expect(t.Contains("\"light\"") && !t.Contains("focus") && t.Contains("\"opacity\": 100"), "terminal: the user's own change must stay: " + t); File.WriteAllText(Terminal.File, "// my own comment\n{\n  \"profiles\": { \"defaults\": { \"opacity\": 100 }, \"list\": [] }, // end\n  \"theme\": \"dark\",\n}\n");
+        // Windows does not tell one value: only this one is left alone and named
+        Fake.Silent = true; var some = engine.Reach(Want(looks[0])); Expect(some.Refused.SequenceEqual(["wallpaper"]) && some.Done.Count > 5 && engine.Originals.All(v => v.Id != "wallpaper"), "one unreadable value: " + string.Join(", ", some.Refused)); engine.PutEverythingBack(); Fake.Silent = false; Expect(Dump() == start, "after an unreadable value: not identical");
         // 6. put everything back without the app
         if (Opt("restore") is { } script)
         {
@@ -87,7 +89,7 @@ sealed class FakeWindows : Os
 {
     public const bool HidesAtStart = false; const string A = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", D = @"Software\Microsoft\Windows\DWM", H = @"Software\Microsoft\Windows\CurrentVersion\Themes\History\Colors", W = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers";
     readonly Dictionary<string, bool> _effects = new() { ["ClientAnimation"] = true, ["MinimizeAnimation"] = true }; string[] _picture = []; public FakeWindows() => Reset();
-    public void Reset() => _picture = ["position=5", "color=000000", "kind=picture", @"\\?\left|C:\mine\sea.jpg", @"\\?\right|C:\mine\hills.jpg"];
+    public bool Silent; public void Reset() => _picture = ["position=5", "color=000000", "kind=picture", @"\\?\left|C:\mine\sea.jpg", @"\\?\right|C:\mine\hills.jpg"];
     public override bool Effect(string name) => _effects[name]; public override void Effect(string name, bool on) => _effects[name] = on;
     public override bool TaskbarHides { get; set; } = HidesAtStart;
     public override (uint Start, uint Accent) Accent
@@ -101,7 +103,7 @@ sealed class FakeWindows : Os
     }
     public override string[] Picture
     {
-        get => _picture;
+        get => Silent ? throw new COMException("no answer") : _picture;
         set { _picture = [.. value.Where(x => !x.StartsWith("folder=", StringComparison.Ordinal)).Select(x => { var s = x.Split('|'); return s.Length > 2 ? s[0] + "|" + s[1] : x; })]; using var k = Reg.User.CreateSubKey(W); k.SetValue("BackgroundType", 0, RegistryValueKind.DWord); k.SetValue("BackgroundHistoryPath0", value[^1].Split('|')[1].ToLower(CultureInfo.InvariantCulture)); }
     }
     public override void Announce(bool colors, bool taskbar) { } public override void Settle() { }
