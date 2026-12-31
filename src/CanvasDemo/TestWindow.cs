@@ -22,7 +22,7 @@ static class TestWindow
         int at = Array.IndexOf(a, "--window"); int N(int i) => int.Parse(a[at + i]); _number = N(1);
         var c = new WC { Size = (uint)Marshal.SizeOf<WC>(), Style = 3, Proc = Proc, Instance = GetModuleHandle(0), Name = "JarvisDesktop.TestWindow" }; RegisterClassEx(ref c);
         var h = CreateWindowEx(0, c.Name, $"Test window {_number}", a.Contains("--full") ? 0x80000000 : 0x00CF0000, N(2), N(3), N(4), N(5), 0, 0, c.Instance, 0); if (a.Contains("--cloaked")) { int hidden = 1; DwmSetWindowAttribute(h, 13, ref hidden, 4); }
-        ShowWindow(h, 4); SetTimer(h, 1, 40, 0); Console.WriteLine(h);
+        ShowWindow(h, 4); if (a.Contains("--max")) ShowWindow(h, 3); SetTimer(h, 1, 40, 0); Console.WriteLine(h);
         while (Program.GetMessage(out var m, 0, 0, 0) > 0) { Program.TranslateMessage(ref m); Program.DispatchMessage(ref m); }
         return 0;
     }

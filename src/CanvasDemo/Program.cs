@@ -6,6 +6,8 @@ using JarvisDesktop.Canvas;
 // canvas-demo --self-test                          tests places and camera, without any window
 // canvas-demo --auto [--windows 8] [--shots dir]   shows the canvas for a few seconds, only with its own test windows
 // canvas-demo --hidden                             the same without anything on the screen, 25 times, and looks for leftovers
+// canvas-demo --ground [--shots dir]               the endless ground with test windows: drag, zoom, new windows, crash, way back. Nothing is seen
+// canvas-demo --scene <wallpaper> --shots dir     pictures of the ground over this wallpaper. Nothing is seen
 // canvas-demo --real                               the same with your real windows, only numbers: nothing is seen, nothing is saved
 // canvas-demo --picture dir                        a picture of the canvas on every screen, without anything on the screen
 // canvas-demo                                      Ctrl+Alt+J shows your real windows, Ctrl+Alt+Win+arrows fly. Ctrl+C ends it
@@ -18,6 +20,8 @@ static class Program
         if (a.Contains("--self-test")) return SelfTest.Run();
         if (a.Contains("--window")) return TestWindow.Run(a);
         if (a.Contains("--hidden")) return Auto.Hidden();
+        if (Opt("scene") is { } wall) return GroundTest.Scene(wall, Opt("shots") ?? ".");
+        if (a.Contains("--ground")) return GroundTest.Run(Opt("shots"));
         if (a.Contains("--real")) return Auto.Real();
         if (Opt("picture") is { } folder) return Auto.Picture(folder);
         if (a.Contains("--auto")) return Auto.Run(int.Parse(Opt("windows") ?? "8"), Opt("shots"));
@@ -41,17 +45,15 @@ static class SelfTest
 
     public static int Run()
     {
-        var r = new Random(3); bool apart = true, stable = true, same = true;
-        for (int n = 1; n <= 40; n++)
+        bool apart = true, same = true, near = true; for (int n = 1; n <= 40; n++)
         {
-            var one = Make(n, new Random(n)); var two = Make(n, new Random(n)); var list = one.Places.Values.ToList();
-            for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) if (list[i].Near(list[j], -2)) apart = false;
-            if (!one.Places.Values.SequenceEqual(two.Places.Values)) same = false;
-            var before = one.Places.ToDictionary(); one.Place(new(999, 1), new(0, 0, 900, 700), list[0]); if (before.Any(b => one.Places[b.Key] != b.Value)) stable = false;
-            one.KeepOnly(before.Keys.Where(k => k.Handle % 2 == 0)); if (one.Places.Any(p => before[p.Key] != p.Value)) stable = false;
+            var one = Make(n, new Random(n)); var two = Make(n, new Random(n)); if (!one.SequenceEqual(two)) same = false; for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) if (one[i].Near(one[j], -2)) apart = false;
+            var wish = one[n / 2]; var place = Layout.Room(wish, one, 64); if (one.Any(o => o.Near(place, 62))) near = false;
         }
-        Check("1 to 40 windows never overlap", apart); Check("same windows, same places", same); Check("a place stays when windows come and go", stable);
-        var side = new Layout(); side.Place(new(1, 1), new(0, 0, 1280, 1400), new(0, 0, 1280, 1400)); var right = side.Place(new(2, 1), new(1280, 0, 1280, 1400), new(0, 0, 1280, 1400)); Check("two windows side by side stay side by side", right.X == 1280 && right.Y == 0);
+        Check("1 to 40 windows never overlap", apart); Check("same windows, same places", same); Check("a new window keeps its distance", near);
+        var left = new Layout.Rect(0, 0, 1280, 1400); Check("two windows side by side stay side by side", Layout.Room(new(1280, 0, 1280, 1400), [left], 64) == new Layout.Rect(1280, 0, 1280, 1400));
+        Check("a small window over a big one goes straight to the side", Layout.Room(new(900, 300, 500, 400), [new(0, 0, 1600, 900)], 64) is { X: 1664, Y: 300 }); Check("a second maximized window goes to the right", Layout.Room(new(0, 0, 2560, 1384), [new(0, 0, 2560, 1384)], 64) is { X: 2624, Y: 0 });
+        Check("what lies below others counts as covered", Layout.Covered(new(100, 100, 400, 300), [new(0, 0, 1000, 1000)]) == 1 && Layout.Covered(new(100, 100, 400, 300), [new(300, 0, 1000, 1000)]) is > .4 and < .6 && Layout.Covered(new(0, 0, 10, 10), []) == 0);
 
         var c = new Camera(2560, 1440); c.Jump(0, 0, 1); c.FlyTo(3000, -900, .3, .3); double far = 0; int steps = 0; while (c.Moving && steps++ < 2000) { c.Step(1 / 280.0); far = Math.Max(far, c.X); }
         Check($"a flight arrives ({steps / 280.0:0.00} s) and never goes too far", !c.Moving && Math.Abs(c.X - 3000) < .01 && Math.Abs(c.Zoom - .3) < .0001 && far <= 3000.001);
@@ -64,7 +66,7 @@ static class SelfTest
         c.Jump(0, 0, .5); c.Release(-2000, 0); double glide = 0; while (c.Moving && glide < 5) { c.Step(1 / 280.0); glide += 1 / 280.0; } Check($"a flick glides on and stops ({glide:0.0} s)", c.X > 800 && glide < 3);
         Console.WriteLine(_wrong == 0 ? "all fine" : $"{_wrong} wrong"); return _wrong == 0 ? 0 : 1;
     }
-    static Layout Make(int n, Random r) { var l = new Layout(); var front = new Layout.Rect(0, 0, 2560, 1400); for (int i = 0; i < n; i++) { bool big = r.Next(3) == 0; var w = new Layout.Rect(r.Next(1200), r.Next(700), big ? 2560 : r.Next(400, 1800), big ? 1400 : r.Next(300, 1200)); var p = l.Place(new(i + 1, 1), i == 0 ? front : w, front); if (i == 0) front = p; } return l; }
+    static List<Layout.Rect> Make(int n, Random r) { var l = new List<Layout.Rect> { new(0, 0, 2560, 1400) }; for (int i = 1; i < n; i++) { bool big = r.Next(3) == 0; l.Add(Layout.Room(new(r.Next(1200), r.Next(700), big ? 2560 : r.Next(400, 1800), big ? 1400 : r.Next(300, 1200)), l, 64)); } return l; }
 }
 
 /// <summary>Shows the canvas with test windows only and flies around. Stops at once when somebody uses the PC.</summary>

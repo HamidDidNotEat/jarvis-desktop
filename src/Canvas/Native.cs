@@ -9,7 +9,7 @@ static class Native
     public delegate nint WndProc(nint h, uint m, nint w, nint l);
     public delegate bool EnumProc(nint h, nint l);
     public delegate bool MonitorProc(nint monitor, nint dc, nint rect, nint l);
-    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; public readonly int Width => Right - Left; public readonly int Height => Bottom - Top; }
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; public readonly int Width => Right - Left; public readonly int Height => Bottom - Top; public readonly bool Meets(RECT o) => Left < o.Right && Right > o.Left && Top < o.Bottom && Bottom > o.Top; public readonly bool Like(RECT o) => Math.Abs(Left - o.Left) < 3 && Math.Abs(Top - o.Top) < 3 && Math.Abs(Right - o.Right) < 3 && Math.Abs(Bottom - o.Bottom) < 3; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] public struct MSG { public nint Hwnd; public uint Message; public nint W, L; public uint Time; public POINT At; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct WNDCLASSEX { public uint Size, Style; public WndProc Proc; public int A, B; public nint Instance, Icon, Cursor, Background; public string? Menu; public string Name; public nint IconSmall; }
@@ -17,6 +17,9 @@ static class Native
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct MONITORINFOEX { public int Size; public RECT Monitor, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
     [StructLayout(LayoutKind.Sequential)] public struct PAINTSTRUCT { public nint Dc; public int Erase; public RECT Paint; public int A, B; [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] C; }
     [StructLayout(LayoutKind.Sequential)] public struct TRACKMOUSEEVENT { public uint Size, Flags; public nint Hwnd; public uint Time; }
+    [StructLayout(LayoutKind.Sequential)] public struct WINDOWPOS { public nint Hwnd, After; public int X, Y, W, H; public uint Flags; }
+    [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int W, H; }
+    [StructLayout(LayoutKind.Sequential)] public struct BLEND { public byte Op, Flags, Alpha, Format; }
     /// <summary>dwmapi.h packs this to 1 byte. With normal packing the picture stays invisible.</summary>
     [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct ThumbnailProperties { public uint Flags; public RECT Destination, Source; public byte Opacity; public int Visible, ClientOnly; }
 
@@ -80,6 +83,23 @@ static class Native
     [DllImport("gdi32.dll")] public static extern uint SetTextColor(nint dc, uint bgr);
     [DllImport("gdi32.dll")] public static extern int SetBkMode(nint dc, int mode);
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern nint CreateFont(int h, int w, int e, int o, int weight, uint i, uint u, uint s, uint set, uint p, uint c, uint quality, uint pitch, string face);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(nint h);
+    [DllImport("user32.dll")] public static extern nint GetAncestor(nint h, uint what);
+    [DllImport("user32.dll")] public static extern bool SetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern nint FindWindowEx(nint parent, nint after, string? cls, string? title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string s);
+    [DllImport("user32.dll")] public static extern bool RegisterShellHookWindow(nint h);
+    [DllImport("user32.dll")] public static extern bool DeregisterShellHookWindow(nint h);
+    [DllImport("user32.dll")] public static extern bool ScreenToClient(nint h, ref POINT p);
+    [DllImport("user32.dll")] public static extern int SetWindowRgn(nint h, nint region, bool draw);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool UpdateLayeredWindow(nint h, nint dst, ref POINT at, ref SIZE size, nint src, ref POINT from, uint key, ref BLEND b, uint how);
+    [DllImport("gdi32.dll")] public static extern nint CreateRectRgn(int l, int t, int r, int b);
+    [DllImport("gdi32.dll")] public static extern int CombineRgn(nint to, nint a, nint b, int how);
+    [DllImport("gdi32.dll")] public static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll")] public static extern bool DeleteDC(nint dc);
+    [DllImport("gdi32.dll")] public static extern nint CreateDIBSection(nint dc, byte[] head, uint use, out nint bits, nint section, uint offset);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("kernel32.dll")] public static extern nint GetModuleHandle(nint name);
 
@@ -87,6 +107,23 @@ static class Native
     public static void Flag(nint h, int what, bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(h, what, ref v, 4); }
     public static string Title(nint h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
     public static string ClassOf(nint h) { var s = new StringBuilder(128); GetClassName(h, s, 128); return s.ToString(); }
+
+    /// <summary>A window without a frame that fills its whole screen: a game, a video, a presentation. Nothing of ours moves it or anything below it.</summary>
+    public static bool FillsScreen(nint h)
+    {
+        if (h == 0 || h == GetShellWindow() || (GetWindowLongPtr(h, -16) & 0x40000) != 0 && IsZoomed(h) || !GetWindowRect(h, out var r) || ClassOf(h) is "WorkerW" or "Progman") return false;
+        var i = new MONITORINFOEX { Size = 104 }; return GetMonitorInfo(MonitorFromRect(ref r, 2), ref i) && r.Left <= i.Monitor.Left && r.Top <= i.Monitor.Top && r.Right >= i.Monitor.Right && r.Bottom >= i.Monitor.Bottom;
+    }
+
+    /// <summary>A small window that only holds a picture with transparency. Nobody sees it itself (it is cloaked), but its picture can be used in the view, in any size.</summary>
+    public static unsafe nint PictureWindow(string cls, int w, int h, Action<nint> paint)
+    {
+        nint win = CreateWindowEx(0x80000 | ToolWindow | NoActivate | ClickThrough, cls, "", Popup, 0, 0, w, h, 0, 0, GetModuleHandle(0), 0); if (win == 0) return 0; Flag(win, 13, true);
+        var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), w); BitConverter.TryWriteBytes(head.AsSpan(8), -h); head[12] = 1; head[14] = 32;
+        nint dc = CreateCompatibleDC(0), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map); if (map != 0) paint(bits);
+        var at = new POINT(); var from = new POINT(); var size = new SIZE { W = w, H = h }; var blend = new BLEND { Alpha = 255, Format = 1 }; Log.Ok(UpdateLayeredWindow(win, 0, ref at, ref size, dc, ref from, 0, ref blend, 2), "View: picture with transparency");
+        SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ShowWindow(win, 4); return win;
+    }
 
     /// <summary>A game or another full-screen program is in front: the canvas must stay away.</summary>
     public static bool FullScreenAppInFront() => SHQueryUserNotificationState(out int s) == 0 && s is 2 or 3 or 4;

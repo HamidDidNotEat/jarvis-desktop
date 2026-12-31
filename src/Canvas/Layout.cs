@@ -1,54 +1,40 @@
 namespace JarvisDesktop.Canvas;
 
-/// <summary>
-/// The places of the windows on the endless space. A window keeps its place as long as it exists, so that the user can remember
-/// where things are. New windows go around the one in front, without overlapping, in the shape of the screen.
-/// </summary>
-public sealed class Layout
+/// <summary>Places on the ground: who covers whom, and where there is room. All lengths are pixels of the screen, y grows downwards.</summary>
+public static class Layout
 {
-    public const double Gap = 120;
+    /// <summary>The space between two windows that lie next to each other (at 100 %).</summary>
+    public const double Gap = 64;
     public readonly record struct Key(nint Handle, uint ProcessId);
     public readonly record struct Rect(double X, double Y, double Width, double Height)
     {
         public double Right => X + Width; public double Bottom => Y + Height; public double CenterX => X + Width / 2; public double CenterY => Y + Height / 2;
         public bool Near(Rect o, double gap) => X < o.Right + gap && Right + gap > o.X && Y < o.Bottom + gap && Bottom + gap > o.Y;
+        public bool Holds(double x, double y) => x >= X && x < Right && y >= Y && y < Bottom;
         public Rect At(double x, double y) => this with { X = x, Y = y };
     }
 
-    readonly Dictionary<Key, Rect> _places = [];
-    public IReadOnlyDictionary<Key, Rect> Places => _places;
+    public static bool Free(Rect r, IReadOnlyList<Rect> taken, double gap) { foreach (var o in taken) if (r.Near(o, gap)) return false; return true; }
 
     /// <summary>
-    /// The place of a window. "wish" = where it stands on the real desktop: two windows side by side stay side by side.
-    /// When something else is there already, it gets the nearest free place around "near" (the window in front).
+    /// The nearest place where this window lies on nothing else. It moves straight to the side, up or down if that is enough. A step up or
+    /// down counts more than a step to the side, so a group of windows grows in the shape of the screen.
     /// </summary>
-    public Rect Place(Key key, Rect wish, Rect near)
+    public static Rect Room(Rect wish, IReadOnlyList<Rect> taken, double gap)
     {
-        if (_places.TryGetValue(key, out var old))
-        {
-            if (Math.Abs(old.Width - wish.Width) < 2 && Math.Abs(old.Height - wish.Height) < 2) return old;
-            var resized = new Rect(old.CenterX - wish.Width / 2, old.CenterY - wish.Height / 2, wish.Width, wish.Height); _places.Remove(key);
-            if (Free(resized, Gap / 4)) return _places[key] = resized;                       // it grew or shrank: same middle, if there is room
-            near = old; wish = resized;
-        }
-        else if (Free(wish, -2)) return _places[key] = wish;
-        return _places[key] = Nearest(wish, near);
+        if (Free(wish, taken, -2)) return wish;                                                       // two windows edge to edge are fine as they are
+        double Cost(double x, double y) => Math.Sqrt(Math.Pow(x - wish.X, 2) + Math.Pow(2 * (y - wish.Y), 2)) + (x < wish.X ? 1 : 0) + (y < wish.Y ? 1 : 0);
+        var xs = taken.SelectMany(r => new[] { r.Right + gap, r.X - gap - wish.Width }).Append(wish.X).Distinct().ToList(); var ys = taken.SelectMany(r => new[] { r.Bottom + gap, r.Y - gap - wish.Height }).Append(wish.Y).Distinct().ToList();
+        var best = wish.At(taken.Max(r => r.Right) + gap, wish.Y); double cost = Cost(best.X, best.Y);
+        foreach (double x in xs) foreach (double y in ys) if (Cost(x, y) is var c && c < cost && Free(wish.At(x, y), taken, gap - 1)) (best, cost) = (wish.At(x, y), c);
+        return best;
     }
 
-    public void Move(Key key, Rect place) { if (_places.ContainsKey(key)) _places[key] = place; }
-    public void KeepOnly(IEnumerable<Key> alive) { var set = alive.ToHashSet(); foreach (var k in _places.Keys.Where(k => !set.Contains(k)).ToList()) _places.Remove(k); }
-    bool Free(Rect r, double gap) => _places.Values.All(o => !r.Near(o, gap));
-
-    Rect Nearest(Rect size, Rect near)
+    /// <summary>How much of a window is hidden by those above it: 0 = nothing, 1 = everything.</summary>
+    public static double Covered(Rect r, IReadOnlyList<Rect> above)
     {
-        double w = size.Width, h = size.Height;
-        var candidates = _places.Values.Append(near).SelectMany(r => new[]
-        {
-            size.At(r.Right + Gap, r.Y), size.At(r.Right + Gap, r.CenterY - h / 2), size.At(r.X - w - Gap, r.Y), size.At(r.X - w - Gap, r.CenterY - h / 2),
-            size.At(r.X, r.Bottom + Gap), size.At(r.CenterX - w / 2, r.Bottom + Gap), size.At(r.X, r.Y - h - Gap), size.At(r.CenterX - w / 2, r.Y - h - Gap)
-        });
-        // 16 and 9: a step to the side counts less than a step up or down, so the group grows in the shape of the screen
-        var best = candidates.Where(c => Free(c, Gap * .99)).OrderBy(c => Math.Max(Math.Abs(c.CenterX - near.CenterX) / 16, Math.Abs(c.CenterY - near.CenterY) / 9)).ThenBy(c => c.Y).ThenByDescending(c => c.X).FirstOrDefault();
-        return best.Width > 0 ? best : size.At(_places.Values.Max(r => r.Right) + Gap, near.Y);
+        const int across = 16, down = 12; int hidden = 0;
+        for (int i = 0; i < across; i++) for (int j = 0; j < down; j++) { double x = r.X + r.Width * (i + .5) / across, y = r.Y + r.Height * (j + .5) / down; foreach (var a in above) if (a.Holds(x, y)) { hidden++; break; } }
+        return hidden / (double)(across * down);
     }
 }

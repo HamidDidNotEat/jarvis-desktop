@@ -26,6 +26,21 @@ public static unsafe class IconPlaces
         }
         finally { Drop(ref windows); Drop(ref desktop); Drop(ref services); Drop(ref browser); Drop(ref view); }
     }
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i); [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+    /// <summary>The places on the desktop that belong to the icons, in pixels of the screens. Empty when the icons are switched off.</summary>
+    public static List<(int Left, int Top, int Right, int Bottom)> Cells()
+    {
+        var list = new List<(int, int, int, int)>(); using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced")) if (k?.GetValue("HideIcons") is 1) return list; void* view = View(); if (view == null) return list;
+        try
+        {
+            int n; var cell = stackalloc int[2]; if (((delegate* unmanaged<void*, uint, int*, int>)T(view)[7])(view, 2, &n) < 0) return list; if (((delegate* unmanaged<void*, int*, int>)T(view)[12])(view, cell) < 0 || cell[0] < 20 || cell[1] < 20) (cell[0], cell[1]) = (100, 110);
+            int size = 48, mode; void* more = As(view, new("1af3a467-214f-4298-908e-06b03e0b39f9")); if (more != null) { int s; if (((delegate* unmanaged<void*, int*, int*, int>)T(more)[36])(more, &mode, &s) >= 0 && s is >= 16 and <= 256) size = s * (int)GetDpiForSystem() / 96; Drop(ref more); }
+            int x0 = GetSystemMetrics(76), y0 = GetSystemMetrics(77); var at = stackalloc int[2];
+            for (int i = 0; i < Math.Min(n, 1000); i++) { void* item; if (((delegate* unmanaged<void*, int, void**, int>)T(view)[6])(view, i, &item) < 0) continue; if (((delegate* unmanaged<void*, void*, int*, int>)T(view)[11])(view, item, at) >= 0) { int l = x0 + at[0] + size / 2 - cell[0] / 2, t = y0 + at[1] - 3; list.Add((l, t, l + cell[0], t + cell[1])); } CoTaskMemFree(item); }
+            return list;
+        }
+        finally { Drop(ref view); }
+    }
     static void* As(void* o, Guid iid) { void* r; return ((delegate* unmanaged<void*, Guid*, void**, int>)T(o)[0])(o, &iid, &r) < 0 ? null : r; }
 
     delegate void Each(void* view, void* item, string name, int x, int y);
