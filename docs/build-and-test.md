@@ -7,7 +7,7 @@ For developers. How the parts work together is in [how it works](how-it-works.md
 | `src\App` | The program `JarvisDesktop.exe`. `--background` = tray icon, hotkeys, canvas, bar, dock, launcher, look in use (16 MB). `--window` = second process with the page in WebView2, the messages and the meter. Short runs that do one thing and end: `--change` (changes Windows), `--own`, `--engine`, `--picture`, `--places`, `--icons`, `--apps`, `--restore`, `--report`, `--check`. `Real.cs` = corners and title colors, Wallpaper Engine, start with Windows, hotkeys |
 | `src\Core` | Which look is in use and the 15 seconds (`DeskState`), what a look is (`Look.cs`, `Looks.Data.cs` is made by `tools\looks.mjs`), the check of everything the page sends (`LookCheck`), meter |
 | `src\Core\Settings` | `Catalogue.cs` = everything the app may change in Windows. `Engine.cs` = saves the originals, changes, checks, puts back. `Live.cs` = what Windows has its own function for. `ChangeRun.cs` = the short run. `Photo.cs` = pictures and their colors. `CoreTest` tests all of it in a private registry file |
-| `src\Canvas` | All windows as live pictures, one camera per screen. `src\CanvasDemo` tests it |
+| `src\Canvas` | The endless desktop: `World` (places of all windows), `Cover` (the moving view), `Pane` (the empty desktop), `CanvasView` (mouse, keys, new windows). `src\CanvasDemo` tests it |
 | `src\Bars` | Bar, dock, launcher. `Bars.cs` decides what is in view, `Stage.cs` = one screen and the strip that belongs to the bar, `Strip.cs` and `Bar.cs` = the bar, `Dock.cs`, `Launcher.cs` with `AppList.cs`, `Ink.cs` and `Paper.cs` draw, `Glass.cs` = the glass, `Facts\` asks Windows. `src\BarsDemo` tests it |
 | `ui` | The page (HTML, CSS, JavaScript, no libraries). `DESIGN.md` has the rules, `native.js` connects it with the program, `tests\hands.mjs` uses it with real mouse and keys |
 | `walls` | The wallpapers, painted by `tools\walls\paint.html`, saved by `node tools\walls.mjs` |
@@ -23,6 +23,7 @@ For developers. How the parts work together is in [how it works](how-it-works.md
 - Whole app with "real" changes in a pretend Windows: debug build, variable `JARVIS_PRETEND=<folder>`, `--window --data <folder> --test-port 9444`, then talk to the page through that port
 - Corners and title colors: debug build, `--paint-test <folder> <canvas-demo.exe>`
 - Canvas: `canvas-demo --self-test` (math), `--hidden` (50 times, leftovers), `--picture <folder>`, `--real` (numbers with the real windows)
+- Endless desktop: `canvas-demo --ground` (real windows of other programs, cloaked), `--scene <wallpaper> --shots <folder>` (pictures), `node ui\tests\ground.mjs <JarvisDesktop.exe> <folder> <canvas-demo.exe>` (in the whole app, with a crash)
 - Bar, dock, launcher: `bars-demo --behave <canvas-demo.exe>`, `--launcher <folder> --type "fire"`, `--starts`, `--cycle` (memory), `--picture <folder> --look "island float" --wall <file.bmp>`
 - Whole app with a pretend Windows (debug build, nobody sees it): `node ui\tests\engine.mjs <JarvisDesktop.exe> <folder>` (pretend Wallpaper Engine), `node ui\tests\report.mjs <JarvisDesktop.exe> <folder>` (breaks things on purpose, checks that the report names every cause)
 - Page alone: `ui\index.html` in a browser (demo). `node ui\tests\hands.mjs --clicks`, then `--sizes`. Needs a browser with `--remote-debugging-port=9333` and a profile folder of its own
@@ -35,7 +36,9 @@ For developers. How the parts work together is in [how it works](how-it-works.md
 - Only `--change` changes settings of Windows, one run at a time. Never call it from the main thread and wait
 - The Windows taskbar only hides itself. Never hide or close its window
 - The strip for the bar is taken after the icon places are saved, and given back before they are restored
-- The canvas never moves or changes a real window, stays closed while a full-screen program is in front, and is a tool window (`WS_EX_TOOLWINDOW`), so that browsers keep drawing under it
+- Real windows are only moved, never resized, and always without waiting for them. Whoever moves them must be able to bring them back: places go to `ground.json` at every rest
+- A stretched live picture is cut off by Windows (build 26300) unless only an inner part of its source is used (`Plates.Edge`)
+- The canvas stays closed while a full-screen program is in front, and is a tool window (`WS_EX_TOOLWINDOW`), so that browsers keep drawing under it
 - Nothing runs while nothing moves. Bar and dock do not draw while they are out of view
 - Nothing on the main thread may wait for Windows' shell: icons and the list of programs come from helper runs, programs are started on their own thread
 

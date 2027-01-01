@@ -20,7 +20,7 @@ sealed class Spot(Layout.Key key)
     public bool Aside;
     /// <summary>Windows does not let us move it (a program with administrator rights). It stays where it is on the screen.</summary>
     public bool Stuck;
-    public DesktopWindow? Window; public double X, Y;
+    public DesktopWindow? Window; public double X, Y; public bool Zoomed;
     public bool Minimized => Window is { Minimized: true };
 }
 
@@ -111,7 +111,10 @@ sealed class Ground(nint monitor, string device, RECT area, RECT work, double sc
 /// <summary>All screens with their grounds, and what is remembered about them on the disk, so that a crash never leaves a window out of sight.</summary>
 sealed class World(string? folder, Func<uint, bool>? only)
 {
-    public readonly List<Ground> Grounds = []; string? File => folder == null ? null : Path.Combine(folder, "ground.json"); string _written = "";
+    public readonly List<Ground> Grounds = [];
+    /// <summary>Windows has put maximized windows back onto the screen (it does that when the free area of a screen changes). They have to go to their places again.</summary>
+    public bool Untidy;
+    string? File => folder == null ? null : Path.Combine(folder, "ground.json"); string _written = "";
 
     /// <summary>The screens as they are now. A screen that was there before keeps its ground.</summary>
     public void Screens()
@@ -146,6 +149,7 @@ sealed class World(string? folder, Func<uint, bool>? only)
                 s = at.Spots[w.Key]; bool back = s.Minimized && !w.Minimized; if (s.X != at.X || s.Y != at.Y) { s.Place = s.Place.At(s.Place.X + at.X - s.X, s.Place.Y + at.Y - s.Y); (s.X, s.Y) = (at.X, at.Y); }   // it was on another virtual desktop while the view has moved: it comes along
                 if (w.Minimized || !live) { if (s.Place.Width != w.Place.Width || s.Place.Height != w.Place.Height) s.Place = new(s.Place.CenterX - w.Place.Width / 2.0, s.Place.CenterY - w.Place.Height / 2.0, w.Place.Width, w.Place.Height); s.Real = w.Place; }
                 else if (back) { s.Fresh = s.Back = true; s.Aside = false; s.Real = w.Place; }
+                else if (!w.Place.Like(s.Real) && s.Zoomed && IsZoomed(w.Handle) && (s.Aside || Math.Abs(s.Real.Left - at.Area.Left) > 100 || Math.Abs(s.Real.Top - at.Area.Top) > 120)) { s.Place = s.Place with { Width = w.Place.Width, Height = w.Place.Height }; s.Real = w.Place; s.Aside = false; Untidy = true; }
                 else if (!w.Place.Like(s.Real))
                 {
                     bool seen = areas.Any(a => a.Meets(w.Place)); if (!seen && s.Aside) s.Place = s.Place with { Width = w.Place.Width, Height = w.Place.Height };
@@ -153,7 +157,7 @@ sealed class World(string? folder, Func<uint, bool>? only)
                     s.Real = w.Place;
                 }
             }
-            s.Window = w; at.Present.Add(s);
+            s.Window = w; s.Zoomed = !w.Minimized && IsZoomed(w.Handle); at.Present.Add(s);
         }
         foreach (var g in Grounds) foreach (var s in g.Spots.Values.Where(s => !g.Present.Contains(s)).ToList()) { GetWindowThreadProcessId(s.Key.Handle, out uint pid); if (pid != s.Key.ProcessId) g.Spots.Remove(s.Key); }
     }
@@ -174,20 +178,20 @@ sealed class World(string? folder, Func<uint, bool>? only)
     /// </summary>
     public int Gather()
     {
-        var areas = Areas; int n = 0; foreach (var g in Grounds)
+        var areas = Areas; var moved = new List<Spot>(); int n = 0; foreach (var g in Grounds)
         {
             foreach (var p in g.Peeks) p.Dispose(); g.Peeks.Clear(); int step = 0;
             foreach (var s in g.Spots.Values)
             {
                 if (s.Stuck || s.Window == null) continue; nint h = s.Key.Handle; bool home = !s.Touched && areas.Any(a => a.Meets(s.Home)); RECT to;
                 if (IsIconic(h)) { var p = new WINDOWPLACEMENT { Length = 44 }; if (GetWindowPlacement(h, ref p) && !areas.Any(a => a.Meets(p.Normal))) { int w = p.Normal.Width, ht = p.Normal.Height; p.Normal = home ? s.Home with { Right = s.Home.Left + w, Bottom = s.Home.Top + ht } : Inside(w, ht); p.Show = 7; SetWindowPlacement(h, ref p); n++; } continue; }
-                if (DwmGetWindowRect(h, 9, out var now, 16) == 0) s.Real = now; if (home) to = s.Home; else if (IsZoomed(h)) to = Inside(s.Real.Width, s.Real.Height) with { Left = g.Work.Left, Top = g.Work.Top }; else if (g.Seen(s) > .6) continue; else to = Inside(s.Real.Width, s.Real.Height);
-                if (Ground.Move(s, to)) n++; s.Aside = false;
+                if (DwmGetWindowRect(h, 9, out var now, 16) == 0) s.Real = now; if (IsZoomed(h)) to = new() { Left = g.Work.Left, Top = g.Work.Top }; else if (home) to = s.Home; else if (g.Seen(s) > .6) continue; else to = Inside(s.Real.Width, s.Real.Height);
+                if (Ground.Move(s, to)) { n++; moved.Add(s); } s.Aside = false;
                 RECT Inside(int w, int ht) { int d = 40 * (step++ % 8), l = Math.Max(g.Work.Left, Math.Min(g.Work.Left + (g.Work.Width - w) / 2 + d, g.Work.Right - w)), t = Math.Max(g.Work.Top, Math.Min(g.Work.Top + (g.Work.Height - ht) / 2 + d, g.Work.Bottom - ht)); return new() { Left = l, Top = t, Right = l + w, Bottom = t + ht }; }
             }
             (g.X, g.Y) = (0, 0);
         }
-        Forget(); return n;
+        Arrived(moved); Forget(); return n;
     }
 
     // ---- the memory on the disk

@@ -45,7 +45,8 @@ sequenceDiagram
 - **Looks** (`src/Core/Look.cs`): the looks are written once, in `ui/shared/data.js`. `tools/looks.mjs` makes the C# side from it.
 - **Colors from a picture** (`Photo.cs`): the accent is the strongest color of the lit parts, the dark shades come from the same family. Text stays readable on the brightest spot.
 - **Bar and dock** (`src/Bars`): own windows, drawn only when something changes. The glass is one blurred copy of the desktop picture, made once, not a blur in every frame. `Stage.cs` keeps the strip for the bar with the official function for app bars.
-- **All windows** (`src/Canvas`): the pictures are DWM thumbnails, so Windows itself draws them live. One camera for each screen moves over an endless surface.
+- **Endless desktop** (`src/Canvas`). At rest every window is the real one at its real place, windows out of view wait next to the screens. While something moves or is small, one window of ours covers the screen with live pictures of all windows (DWM thumbnails, drawn by Windows itself), exactly where the windows are. At the end the real windows are moved to where their pictures are, then the cover vanishes. The empty desktop is caught by an invisible window directly above it, with holes for the icons: it has no picture at all, so it costs nothing. At rest nothing runs, Windows tells us when a window comes, goes or gets the focus.
+- While you look from further away, the real windows stand like a fan below the cover, because a browser stops drawing when its window cannot be seen.
 - **Wallpaper Engine** (`Real.cs`): told with its official commands. A change of its settings file wakes the app, which then looks at the desktop again, at most twice, and takes the new colors.
 - **Log and report** (`Log.cs`, `Report.cs`): see [build and test](build-and-test.md).
 

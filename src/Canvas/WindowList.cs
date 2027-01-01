@@ -15,7 +15,8 @@ sealed record DesktopWindow(nint Handle, uint ProcessId, string Title, RECT Plac
 static class WindowList
 {
     const long ToolWindowStyle = 0x80, AppWindowStyle = 0x40000;
-    static readonly string[] Shell = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
+    /// <summary>Parts of Windows itself, never a window of the user: desktop, taskbars, Start menu and search, quick settings, task view, the small icons, the language switch.</summary>
+    static readonly string[] Shell = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "ControlCenterWindow", "TopLevelWindowForOverflowXamlIsland", "NotifyIconOverflowWindow", "Shell_LightDismissOverlay", "Shell_InputSwitchTopLevelWindow", "MultitaskingViewFrame", "ForegroundStaging", "LauncherTipWnd"];
 
     /// <summary>All windows that would be in Alt+Tab, the front one first. "only" narrows it down for tests.</summary>
     public static List<DesktopWindow> Read(Func<uint, bool>? only = null)

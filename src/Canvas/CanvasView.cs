@@ -46,7 +46,7 @@ public sealed record CanvasStats(int Frames, double PicturesPerSecond, double Wo
 public sealed class CanvasView : IDisposable
 {
     const string CoverClass = "JarvisDesktop.Canvas", PaneClass = "JarvisDesktop.Ground", PeekClass = "JarvisDesktop.Peek", WatchClass = "JarvisDesktop.Watch"; const uint Jobs = 0x8001;
-    const nuint RefreshTimer = 1, ArriveTimer = 2, FollowTimer = 3, BreatheTimer = 4, ScreensTimer = 5, DragTimer = 6;
+    const nuint RefreshTimer = 1, ArriveTimer = 2, FollowTimer = 3, BreatheTimer = 4, ScreensTimer = 5, DragTimer = 6, AreaTimer = 7;
     static readonly WndProc Proc = Dispatch; static readonly uint ShellMessage = RegisterWindowMessage("SHELLHOOK"); static CanvasView? _one; static bool _registered;
 
     sealed class Press(Ground ground, nint window, Item? item, Peek? peek, int x, int y, bool middle) { public readonly Ground Ground = ground; public readonly nint Window = window; public readonly Item? Item = item; public readonly Peek? Peek = peek; public readonly bool Middle = middle; public int X = x, Y = y; public bool Moved; }
@@ -92,7 +92,7 @@ public sealed class CanvasView : IDisposable
     }
     void Stop()
     {
-        CloseNow(); foreach (nuint t in new[] { ArriveTimer, FollowTimer, BreatheTimer, DragTimer }) KillTimer(_watch, t); _arriving.Clear(); DeregisterShellHookWindow(_watch); foreach (var p in _panes) p.Dispose(); _panes.Clear(); _over = null;
+        CloseNow(); foreach (nuint t in new[] { ArriveTimer, FollowTimer, BreatheTimer, DragTimer, AreaTimer }) KillTimer(_watch, t); _arriving.Clear(); DeregisterShellHookWindow(_watch); foreach (var p in _panes) p.Dispose(); _panes.Clear(); _over = null;
         _world.Read(true); int n = _world.Gather(); _live = false; _plates?.Dispose(); _plates = null; _world.Grounds.Clear(); _world.Screens(); Log.Write($"Ground: the desktop is as large as the screen again, {n} windows moved back"); Landed?.Invoke();
     }
     /// <summary>Everything that takes time is made now, so that the next drag begins at once.</summary>
@@ -291,15 +291,22 @@ public sealed class CanvasView : IDisposable
         switch (m)
         {
             case Jobs: while (_jobs.TryDequeue(out var job)) job(); return 0;
+            case 0x1A when w == 0x2F && _live: SetTimer(_watch, AreaTimer, 400, 0); return null;                                           // the free area of a screen is another one
             case 0x7E: CloseNow(); SetTimer(_watch, ScreensTimer, 1200, 0); return 0;                                                          // other screens: Windows moves windows around now, look again when it has finished
             case 0x113:
                 switch ((nuint)w)
                 {
-                    case RefreshTimer: Refresh(); break; case ArriveTimer: Arriving(); break; case FollowTimer: Follow(); break; case BreatheTimer: Breathe(); break; case ScreensTimer: NewScreens(); break; case DragTimer: Dropped(); break;
+                    case RefreshTimer: Refresh(); break; case ArriveTimer: Arriving(); break; case FollowTimer: Follow(); break; case BreatheTimer: Breathe(); break; case ScreensTimer: NewScreens(); break; case DragTimer: Dropped(); break; case AreaTimer: NewArea(); break;
                 }
                 return 0;
         }
         return null;
+    }
+    /// <summary>The strip of our bar has come or gone, or the taskbar. Windows fits every maximized window into the free area then, also those that wait outside. They go to their places again.</summary>
+    void NewArea()
+    {
+        KillTimer(_watch, AreaTimer); if (!_live) return; if (IsOpen || _down != null) { SetTimer(_watch, AreaTimer, 400, 0); return; } _world.Read(true); if (!_world.Untidy) return; _world.Untidy = false; int n = 0; foreach (var g in _world.Grounds) { var moved = g.Settle(_world.Areas, MakePeek); n += moved.Count; World.Arrived(moved, 120); }
+        Log.Write($"Ground: another free area of the screen, {n} windows back to their places"); _world.Save(); Landed?.Invoke();
     }
     void NewScreens()
     {

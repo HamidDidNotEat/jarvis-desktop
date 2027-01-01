@@ -22,7 +22,7 @@ You can switch between practice and real at any time on the page **This app**.
 | **Windows** | Corners: square, slightly round, round. Title bars: hidden in the terminal, in the color of the look, normal |
 | **Motion** | Soft, Quick or Off |
 | **Wallpaper** | A painted picture, your own, one you add, or an animated one |
-| **All windows** | Every open window as a live picture |
+| **Endless desktop** | The desktop without edges: on or off, and where new windows go |
 | **Performance** | What each part costs. **Measure again** takes 10 seconds |
 | **Go back** | Everything that is different from your own Windows. Put back one thing, undo the last step, or put everything back |
 | **This app** | Practice or real, start with Windows, place for the bar, hotkeys, restore point, report, goodbye |
@@ -48,7 +48,8 @@ Each picture brings its own colors: accent color, glass and dark shades are take
 | Sliders | Opens this app |
 | Magnifying glass | Opens the launcher |
 | Clock and date | Opens the notifications of Windows |
-| Dots | One for each desktop of Windows. Click one to go there, click the current one to see all windows |
+| Dots | One for each desktop of Windows, if there are several. Click one to go there |
+| Small map | Your endless desktop: every window as a plate, the frame is the part you see. Click: all windows. The wheel zooms, here and everywhere else on the bar |
 | Music | Plays or pauses. The middle mouse button goes to the next song. Only there when something plays |
 | Processor | Opens the Task Manager |
 | Network, sound, power | Settings of Windows, a small volume panel, and lock, sleep, restart, shut down |
@@ -76,9 +77,28 @@ Open it with **Alt+Space** and type.
 
 **Enter** starts it, **Ctrl+Shift+Enter** starts a program as administrator, **Esc** closes. **Sign out**, **Restart** and **Shut down** ask once more.
 
-## All windows
+## The endless desktop
 
-Open it with **Ctrl+Alt+J**. Drag to glide, turn the wheel to zoom, click a window to fly there, **Esc** goes back. You can drag a window to another place on the surface; the window itself does not move.
+With a look in use, the desktop has no edges any more. Your windows lie side by side on a ground that is much bigger than the screen, and the screen shows a part of it.
+
+| Do this | and this happens |
+|---|---|
+| Drag the empty desktop | The ground with all its windows glides along. A quick flick glides on a little |
+| Turn the wheel on the empty desktop, or on the bar | You look from further away, toward the mouse. Turn it back and you are at real size again |
+| Click a window while you look from further away | You go there |
+| Drag a window while you look from further away | It gets another place, also on another screen. A middle click closes it |
+| Double click on the empty desktop, or **Ctrl+Alt+J** | Every screen shows all its windows. **Esc** goes back |
+| **Ctrl+Alt+Win** and an arrow | Straight to the next window in this direction |
+| Open a program | It stays where it opens, and the others make room |
+| Choose a window in the dock, or with Alt+Tab | The ground glides until you can see it |
+
+- At real size every window is the real one and works as always. From further away you see live pictures: you can look and choose, but not type.
+- Every screen has its own ground. The wallpaper, the bar, the dock and the desktop icons stand still.
+- Windows that are "always on top", for example a small video, stay on the screen while the ground moves. So do windows of programs with administrator rights, because Windows does not let other programs move them.
+- A right click on the empty desktop, the desktop icons and dragging files there work as always. Only drawing a frame around several icons does not: that is now the way to move around.
+- Full-screen games and videos are left alone.
+- With "My Windows", when you quit, and when you sign out, every window comes back onto the screen. After a crash the app finds all places again at its next start, and `Put everything back.cmd` brings them back too.
+- You can switch it off on the page **Endless desktop**. Then only the view of all windows is left, and it moves no window.
 
 ## Hotkeys
 

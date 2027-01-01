@@ -60,3 +60,7 @@ Windows writes more values by itself when the accent color or the picture change
 - It needs no administrator rights. Only the restore point asks for them, because Windows wants it.
 - It does not close or remove the Windows taskbar.
 - It installs nothing. Everything is in the folder you unpacked and in `%LOCALAPPDATA%\Jarvis Desktop`.
+
+## Your windows
+
+The endless desktop moves the windows of your programs. It never changes their size and nothing in the programs themselves. It is no Windows setting, so it also works in practice mode. With "My Windows", at the end of the app and before Windows shuts down, all windows come back onto the screen: those you have not moved yourself exactly to where they were.

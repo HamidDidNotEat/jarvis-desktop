@@ -1,5 +1,20 @@
 # Changes
 
+## 2.0.0 (1 January 2027)
+
+**New**
+- The desktop itself is an endless ground. Windows lie side by side, drag the empty desktop to move around, turn the wheel to look from further away, click a window to go there.
+- A new window never covers the others: they make room. A window that comes to the front comes into view.
+- A small map in the bar shows where your windows are. The wheel over the bar zooms.
+- Two switches on the page "Endless desktop".
+
+**Better**
+- "Two corners" has its own strip at the top now, so the clock no longer covers a desktop icon.
+- The animation setting and the note about the taskbar go back exactly as they were, also in a remote session.
+
+**Fixed**
+- The colored frame around a window and the dark plate of a minimized one were missing in the view of all windows.
+
 ## 1.2.0 (27 December 2026)
 
 **New**

@@ -3,8 +3,12 @@
 Start       Double-click JarvisDesktop.exe. Choose a look, click "Use this look", then "Change Windows".
             You have 15 seconds to say "Keep it". Without an answer, your old look comes back.
 
+Desktop     Your windows lie on a ground without edges. Drag the empty desktop to move around, turn the wheel on it
+            to look from further away, click a window to go there. New windows never cover the others.
+            Switch it off: page "Endless desktop".
+
 Keys        Alt+Space                 find and start programs   (> run   / files   : emoji)
-            Ctrl+Alt+J                all windows at once: wheel = zoom, drag = move, click = go there, Esc = back
+            Ctrl+Alt+J                all windows at once (or double-click the empty desktop), Esc = back
             Ctrl+Alt+Win+arrow        fly to the next window
             You can change them on the page "This app".
 

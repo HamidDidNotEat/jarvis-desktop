@@ -172,11 +172,11 @@
   };
 
   const key = text => text ? text.split('+').map(n => `<kbd>${esc(n)}</kbd>`).join('') : '<span class="g-off">Off</span>', keyOf = name => App.state.app[name + 'Key'] ?? App.state.app.flyKeys, taken = name => App.state.app.taken.some(t => t === keyOf(name));
-  const canvasPage = () => `<div class="g-list">
+  const canvasPage = () => `
     ${row('endless', 'canvas', 'A desktop without edges', App.state.app.endless ? 'Drag the empty desktop to move around. Turn the wheel on it to look from further away. A click on a window brings you there.' : 'Off: the desktop is as large as your screen, as always.', sw('endless', App.state.app.endless))}
     ${row('beside', 'window', 'New windows lie next to the others', App.state.app.beside ? 'The others make room. Off: they open on top, as Windows does it.' : 'Off: new windows open on top of the others, as Windows does it.', sw('beside', App.state.app.beside))}
     ${row('open', 'canvas', 'Show all windows', 'Every screen shows all its windows at once. A double click on the empty desktop does the same. Esc brings you back.', `<div class="g-keys-end">${key(App.state.app.canvasKey)}<button class="g-btn" data-do="canvas" data-f="canvas" ${App.canvas ? '' : 'disabled'}>Show them</button></div>`)}
-    ${row('fly', 'motion', 'Fly to the next window', 'Straight to the window that lies in this direction.', `<div class="g-keys-end">${key(App.state.app.flyKeys + (App.state.app.flyKeys ? '+an arrow' : ''))}</div>`)}</div>
+    ${row('fly', 'motion', 'Fly to the next window', 'Straight to the window that lies in this direction.', `<div class="g-keys-end">${key(App.state.app.flyKeys + (App.state.app.flyKeys ? '+an arrow' : ''))}</div>`)}
     <div class="g-view g-space" aria-hidden="true"><div data-keep="g-full" data-desk="now"></div></div>`;
   /* ---------- this app ---------- */
   const sw = (name, on) => `<button class="m-switch g-switch" role="switch" data-app="${name}" data-f="sw-${name}" aria-checked="${on}" aria-labelledby="n-${name}"><span class="m-knob"><i>${icon('check', 14)}</i></span></button>`;
