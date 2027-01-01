@@ -11,6 +11,8 @@ namespace JarvisDesktop.Settings;
 public abstract class Os
 {
     public abstract bool Effect(string name); public abstract void Effect(string name, bool on);
+    /// <summary>What Windows has written down for an animation, for the next sign-in. Not always the same as now: a remote session switches animations off by itself. "-" = nothing is written, "=1" = the value 1, null = not known.</summary>
+    public virtual string? Noted(string effect) => null; public virtual void Note(string effect, string noted) { }
     public abstract bool TaskbarHides { get; set; }
     /// <summary>The accent color and its darker sister for the Start menu, as Windows keeps them: 0xAABBGGRR.</summary>
     public abstract (uint Start, uint Accent) Accent { get; set; }
@@ -40,7 +42,7 @@ public static class Live
     {
         switch (v.Path)
         {
-            case Effects: Os.Effect(v.Name, v.Data![0] == "1"); break;
+            case Effects: Os.Effect(v.Name, v.Data![0] == "1"); if (v.Data.Length > 1) Os.Note(v.Name, v.Data[1]); break;
             case Taskbar: Os.TaskbarHides = v.Data![0] == "1"; break;
             case Colors: Os.Accent = (uint.Parse(v.Data![0], NumberStyles.HexNumber, CultureInfo.InvariantCulture), uint.Parse(v.Data[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture)); break;
             case Desktop: Os.Picture = Usable(v.Data!, Os.Picture); break;
@@ -60,11 +62,11 @@ public static class Live
     /// <summary>The wanted picture for the screens that are there today, and for those that were there before.</summary>
     static string[] Usable(string[] wanted, string[] now) => [.. wanted.Where(x => !x.Contains('|')), .. Screens(now).Select(s => s[0]).Union(Screens(wanted).Select(s => s[0]).Where(id => id != "*")).Select(id => id + "|" + FileFor(wanted, id))];
     /// <summary>Is it already as wanted? Pictures and files are compared by what counts, everything else exactly.</summary>
-    public static bool Same(Saved now, Saved wanted) => now.Path switch { Desktop => SamePicture(now, wanted), Shell => !now.Exists || !wanted.Exists || now.Data![..3].SequenceEqual(wanted.Data![..3]), _ => now.SameAs(wanted) };
+    public static bool Same(Saved now, Saved wanted) => now.Path switch { Desktop => SamePicture(now, wanted), Effects => now.Data![0] == wanted.Data![0], Shell => !now.Exists || !wanted.Exists || now.Data![..3].SequenceEqual(wanted.Data![..3]), _ => now.SameAs(wanted) };
     /// <summary>Some original values are files. A spare copy of them goes next to the original values.</summary>
     public static Saved Keep(Saved v, string folder)
     {
-        if (v.Path == Desktop) return KeepPictures(v, folder); if (v.Path != Shell || !v.Exists) return v;
+        if (v.Path == Desktop) return KeepPictures(v, folder); if (v.Path == Effects && Os.Noted(v.Name) is { } noted) return v with { Data = [v.Data![0], noted] }; if (v.Path != Shell || !v.Exists) return v;
         string spare = Path.Combine(folder, "originals", "terminal.json"); Directory.CreateDirectory(Path.GetDirectoryName(spare)!); File.Copy(Terminal.File, spare, true); return v with { Data = [.. v.Data!, spare] };
     }
     static bool SamePicture(Saved now, Saved wanted) => Head(now.Data!, "kind") == Head(wanted.Data!, "kind") && Head(now.Data!, "folder") == Head(wanted.Data!, "folder") && (Head(now.Data!, "kind") == "color" ? Head(now.Data!, "color") == Head(wanted.Data!, "color") : Head(now.Data!, "position") == Head(wanted.Data!, "position"))
@@ -110,9 +112,18 @@ public sealed unsafe class WindowsItself : Os
         if (!good) throw new IOException("Windows did not change " + name + ", error " + Marshal.GetLastWin32Error());
     }
 
+    const string Metrics = @"Control Panel\Desktop\WindowMetrics";
+    public override string? Noted(string effect) { if (effect != "MinimizeAnimation") return null; using var k = Reg.User.OpenSubKey(Metrics); return k?.GetValue("MinAnimate") is { } v ? "=" + v : "-"; }
+    public override void Note(string effect, string noted) { if (effect != "MinimizeAnimation") return; using var k = Reg.User.OpenSubKey(Metrics, true); if (noted == "-") k?.DeleteValue("MinAnimate", false); else k?.SetValue("MinAnimate", noted[1..], RegistryValueKind.String); }
+
     // ---- the taskbar
+    /// <summary>Explorer writes down a little later whether the taskbar hides itself. If the PC stops before that, the taskbar would hide again after the next start. So "always there" is written at once.</summary>
+    static void NoteAlwaysThere()
+    {
+        foreach (string name in new[] { "StuckRects3", "MMStuckRects3" }) { using var k = Reg.User.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\" + name, true); foreach (string v in k?.GetValueNames() ?? []) if (k!.GetValue(v) is byte[] { Length: > 8 } b && (b[8] & 1) != 0) { b[8] &= 0xFE; k.SetValue(v, b, RegistryValueKind.Binary); } }
+    }
     static AppBar Bar() => new() { Size = sizeof(AppBar), Hwnd = FindWindowW("Shell_TrayWnd", null) };
-    public override bool TaskbarHides { get { var d = Bar(); return ((int)SHAppBarMessage(4, ref d) & 1) != 0; } set { var d = Bar(); if (d.Hwnd == 0) throw new IOException("The taskbar is not there"); d.Value = value ? 1 : 2; SHAppBarMessage(10, ref d); } }
+    public override bool TaskbarHides { get { var d = Bar(); return ((int)SHAppBarMessage(4, ref d) & 1) != 0; } set { var d = Bar(); if (d.Hwnd == 0) throw new IOException("The taskbar is not there"); d.Value = value ? 1 : 2; SHAppBarMessage(10, ref d); if (!value) NoteAlwaysThere(); } }
 
     // ---- the accent color. Windows has no official function for it. These two are what its own Settings use.
     const string Shades = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";

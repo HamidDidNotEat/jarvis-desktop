@@ -34,7 +34,7 @@ sealed class Strip(Bars all, Stage at, Shape shape, Side side, List<Part> left, 
         if (Sleeps()) return; var m = at.Screen; int h = (int)MathF.Round(U(shape == Shape.Full ? 34 : 42)); float Row(List<Part> parts, float x) { bool first = true; foreach (var p in parts) { if (!p.There()) { p.Place = default; continue; } if (!first) x += U(p.Gap); first = false; float w = p.Width(); p.Place = Box.At(x, 0, w, h); x += w; } return x; }
         float end = Row(left, Pad); int width = shape == Shape.Full ? m.Width : (int)MathF.Ceiling(end) + Pad;
         if (middle != null) { float w = Row(middle, 0); Row(middle, (width - w) / 2); } if (right != null) { float w = Row(right, 0); Row(right, width - Pad - w); }
-        int gap = (int)MathF.Round(U(14)), x = shape == Shape.Full ? m.Left : side == Side.Middle ? m.Left + (m.Width - width) / 2 : side == Side.Left ? m.Left + gap : m.Right - gap - width, y = shape == Shape.Pill ? m.Top + gap : m.Top;
+        int gap = (int)MathF.Round(U(14)), x = shape == Shape.Full ? m.Left : side == Side.Middle ? m.Left + (m.Width - width) / 2 : side == Side.Left ? m.Left + gap : m.Right - gap - width, y = shape == Shape.Pill ? m.Top + (int)MathF.Round(U(7)) : m.Top;
         Show(new() { Left = x, Top = y, Right = x + width, Bottom = y + h }); if (!_logged) { _logged = true; Log.Write($"Bar: window created on screen {m.Left},{m.Top} {m.Width}x{m.Height}, rectangle {x},{y} {width}x{h}, scale {at.Unit:0.00}"); }
     }
 
@@ -53,7 +53,7 @@ sealed class Strip(Bars all, Stage at, Shape shape, Side side, List<Part> left, 
     protected override void MouseAt(int x, int y) { var p = At(x); if (p == _over) return; _over = p; Refresh(); all.Tip(at, p?.Tip?.Invoke(), p == null ? default : Spot(p), false); }
     protected override void MouseLeft() { _over = null; Refresh(); all.Tip(at, null, default, false); }
     protected override void Clicked(int button, int x, int y) { var p = At(x); if (button == 0) p?.Click?.Invoke(); else if (button == 2) p?.Middle?.Invoke(); all.Tip(at, null, default, false); }
-    protected override void Wheel(int steps, int x, int y) => At(x)?.Wheel?.Invoke(steps);
+    protected override void Wheel(int steps, int x, int y) => (At(x)?.Wheel ?? all.Zoom).Invoke(steps);
     /// <summary>For tests: the parts in which nothing bright can be seen, although they should be there.</summary>
     public List<string> Missing()
     {

@@ -45,4 +45,6 @@ public sealed record Switches
     public string CanvasKey { get; init; } = "Ctrl+Alt+J"; public string LauncherKey { get; init; } = "Alt+Space"; public string FlyKeys { get; init; } = "Ctrl+Alt+Win"; public string ReportKey { get; init; } = "Ctrl+Alt+F10";
     /// <summary>Maximized windows end below the bar. Off: they may cover it.</summary>
     public bool OwnSpace { get; init; } = true;
+    /// <summary>The desktop is an endless ground on which the windows lie. Beside: a new window lies next to the others, not on them.</summary>
+    public bool Endless { get; init; } = true; public bool Beside { get; init; } = true;
 }

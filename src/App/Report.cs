@@ -63,7 +63,7 @@ static partial class Report
     }
     static IEnumerable<string> Files(string folder)
     {
-        foreach (string f in new[] { "app.json", "desk.json", "engine.json", "order.json", "pictures.json", "looks.json", "icons.json", "running.txt" })
+        foreach (string f in new[] { "app.json", "desk.json", "engine.json", "order.json", "pictures.json", "looks.json", "icons.json", "ground.json", "running.txt" })
         {
             string at = Path.Combine(folder, f); if (!File.Exists(at)) continue; string text; try { text = Regex.Replace(File.ReadAllText(at), @"\s+", " ").Trim(); } catch (IOException e) { text = "cannot be read: " + e.Message; }
             yield return $"{f} ({File.GetLastWriteTime(at):yyyy-MM-dd HH:mm:ss}): {(text.Length > 900 ? text[..900] + $"... ({text.Length} characters)" : text)}";

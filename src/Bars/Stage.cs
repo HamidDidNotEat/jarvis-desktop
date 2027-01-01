@@ -33,7 +33,7 @@ sealed class Space : IDisposable
     [StructLayout(LayoutKind.Sequential)] struct AppBar { public int Size; public nint Hwnd; public uint Message, Edge; public RECT Place; public nint Value; }
     [DllImport("shell32.dll")] static extern nint SHAppBarMessage(uint what, ref AppBar d);
     const string Class = "JarvisDesktop.Space"; const uint Told = 0x8010; static readonly WndProc Proc = Dispatch; static readonly Dictionary<nint, Space> Open = []; static bool _ready;
-    readonly nint _hwnd; readonly RECT _screen; readonly uint _edge; readonly int _size; readonly Action _look; RECT _place; bool _busy;
+    readonly nint _hwnd; readonly RECT _screen; readonly uint _edge; readonly int _size; readonly Action _look; RECT _place; bool _busy; string _said = "";
 
     /// <param name="edge">0 = left, 1 = top.</param>
     public Space(RECT screen, uint edge, int size, Action look)
@@ -47,7 +47,7 @@ sealed class Space : IDisposable
         if (_busy) return; _busy = true;
         try
         {
-            var d = Data(); d.Place = _screen; if (_edge == 1) d.Place.Bottom = d.Place.Top + _size; else d.Place.Right = d.Place.Left + _size; var wanted = d.Place; var queried = SHAppBarMessage(2, ref d) != 0; Log.Write($"Bar: strip wanted {wanted.Left},{wanted.Top} {wanted.Width}x{wanted.Height}, Windows gave {d.Place.Left},{d.Place.Top} {d.Place.Width}x{d.Place.Height}, query {(queried ? "ok" : "failed")}");
+            var d = Data(); d.Place = _screen; if (_edge == 1) d.Place.Bottom = d.Place.Top + _size; else d.Place.Right = d.Place.Left + _size; var wanted = d.Place; var queried = SHAppBarMessage(2, ref d) != 0; string said = $"Bar: strip wanted {wanted.Left},{wanted.Top} {wanted.Width}x{wanted.Height}, Windows gave {d.Place.Left},{d.Place.Top} {d.Place.Width}x{d.Place.Height}, query {(queried ? "ok" : "failed")}"; if (said != _said) Log.Write(_said = said);
             if (_edge == 1) d.Place.Bottom = d.Place.Top + _size; else d.Place.Right = d.Place.Left + _size; if (d.Place.Equals(_place)) return; bool set = SHAppBarMessage(3, ref d) != 0; _place = d.Place; Log.Write($"Bar: strip set {d.Place.Left},{d.Place.Top} {d.Place.Width}x{d.Place.Height}, result {(set ? "ok" : "failed")}");
         }
         finally { _busy = false; }

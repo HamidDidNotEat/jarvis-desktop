@@ -19,7 +19,7 @@ using JarvisDesktop.Settings;
 //   --icons, --apps <folder> <size> icons and the list of programs
 static class Program
 {
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int RegisterApplicationRestart(string? arguments, int not);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int RegisterApplicationRestart(string? arguments, int not); [DllImport("kernel32.dll")] static extern bool SetProcessShutdownParameters(uint level, uint flags);
 
     [STAThread]
     static int Main(string[] args)
@@ -39,7 +39,7 @@ static class Program
             case "--places" when args.Length == 2: return Short(args[1], () => ChangeRun.Places(new Store(args[1])));
             case "--picture" when args.Length == 3: return Short(args[1], () => ChangeRun.Add(new Store(args[1]), args[2]));
             case "--report": string where = args.Length > 1 && !args[1].StartsWith('-') ? args[1] : data; return Short(where, () => Report.Run(where, args.Length > 2 ? args[2] : "Copy report.cmd"));
-            case "--check": return VmCheck.Run();
+            case "--check": return VmCheck.Run(); case "--check-window" when args.Length == 6: return CheckWindow.Run([.. args.Skip(1).Select(int.Parse)]);
 #if DEBUG
             case "--clipboard-test": return Report.TryClipboard();
             case "--paint-test" when args.Length == 3: Log.Start(args[1], "paint-test"); return PaintTest.Run(args[2]);
@@ -56,7 +56,7 @@ static class Program
         Log.Start(data, role); AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Error("Stopped by an error", e.ExceptionObject as Exception); if (role == "background") Again(same); };
 
         using var hub = new Hub(role == "window" ? Hub.Window : Hub.Background); SynchronizationContext.SetSynchronizationContext(hub);
-        if (role == "background") { if (port == 0) _ = RegisterApplicationRestart("--background", 4 | 8); using var app = new JarvisApp(hub, data, same, port > 0); Hub.Loop(); return 0; }   // after a crash Windows starts it again, so bar, dock and taskbar are never left half done
+        if (role == "background") { if (port == 0) _ = RegisterApplicationRestart("--background", 4 | 8); SetProcessShutdownParameters(0x3FF, 0); using var app = new JarvisApp(hub, data, same, port > 0); Hub.Loop(); return 0; }   // after a crash Windows starts it again, so bar, dock and taskbar are never left half done. 0x3FF: when Windows ends we are asked first, so every window is back on the screen before its program notes where it was
         new WindowPart(hub, ui, data, port, same).Run(); return 0;
     }
 

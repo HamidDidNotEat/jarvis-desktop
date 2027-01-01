@@ -12,6 +12,7 @@ static class GroundTest
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint h, int what, out RECT r, int size); [DllImport("user32.dll")] static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int ht, uint how); [DllImport("user32.dll")] static extern int GetSystemMetrics(int i); [DllImport("user32.dll")] static extern int GetGuiResources(nint process, int kind);
     static int _wrong; static void Check(string what, bool ok, string? more = null) { Console.WriteLine($"  {(ok ? "ok   " : "WRONG")} {what}{(ok || more == null ? "" : ": " + more)}"); if (!ok) _wrong++; }
 
+    static List<string> Lines(string file) { using var f = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); return [.. f.ReadToEnd().Split('\n')]; }
     sealed record App(Process Process, nint Window);
     static readonly List<App> All = []; static int _n;
     static App Start(int x, int y, int w, int h, string more = "") { var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--window {++_n} {x} {y} {w} {h} --cloaked {more}") { RedirectStandardOutput = true, RedirectStandardInput = true })!; var a = new App(p, nint.Parse(p.StandardOutput.ReadLine()!)); All.Add(a); return a; }
@@ -28,10 +29,22 @@ static class GroundTest
         if (rest) { var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 120) Wait(10); } PostMessage(pane, 0x202, 0, Point(x + dx, y + dy)); Wait(900);
     }
 
+    public static int Where(IEnumerable<nint> windows) { foreach (nint h in windows) Console.WriteLine(Text(At(new(null!, h)))); return 0; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowEx(nint parent, nint after, string cls, string? title); [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int Attribute(nint h, int what, out int v, int size);
+    /// <summary>Plays the mouse on the empty desktop of the app under test, on the main screen. Only on a cloaked one: never on the desktop the user works with.</summary>
+    public static int DragPane(int[] d)
+    {
+        for (nint h = 0; (h = FindWindowEx(0, h, "JarvisDesktop.Ground", null)) != 0;)
+        {
+            if (At(new(null!, h)) is not (0, 0, _, _) || Attribute(h, 14, out int cloaked, 4) != 0 || cloaked == 0) continue; PostMessage(h, 0x201, 1, Point(d[0], d[1])); for (int i = 1; i <= 12; i++) { Thread.Sleep(15); PostMessage(h, 0x200, 1, Point(d[0] + d[2] * i / 12, d[1] + d[3] * i / 12)); } Thread.Sleep(200); PostMessage(h, 0x202, 0, Point(d[0] + d[2], d[1] + d[3])); Thread.Sleep(900); return 0;
+        }
+        Console.WriteLine("no pane"); return 1;
+    }
+
     /// <summary>Pictures of the ground over one of our own wallpapers, for checking by eye and for the documentation. Nobody sees it.</summary>
     public static int Scene(string wall, string shots)
     {
-        Directory.CreateDirectory(shots); var (sx, sy, sw, sh) = Screen.All().First(s => s.X == 0 && s.Y == 0); int left = GetSystemMetrics(76), top = GetSystemMetrics(77); nint back = Wall.Show(wall, left, top, GetSystemMetrics(78), GetSystemMetrics(79), Screen.All()); var errors = new List<string>(); CanvasView? view = null;
+        Directory.CreateDirectory(shots); JarvisDesktop.Log.Start(shots, "scene"); var (sx, sy, sw, sh) = Screen.All().First(s => s.X == 0 && s.Y == 0); int left = GetSystemMetrics(76), top = GetSystemMetrics(77); nint back = Wall.Show(wall, left, top, GetSystemMetrics(78), GetSystemMetrics(79), Screen.All()); var errors = new List<string>(); CanvasView? view = null;
         try
         {
             foreach (var (x, y, w, h) in new[] { (520, 210, 1500, 960), (900, 420, 1100, 720), (300, 300, 1240, 820), (1200, 160, 980, 1100), (700, 500, 1400, 760) }) Start(sx + x, sy + y, w, h); view = new CanvasView(new() { Endless = true, Only = pid => All.Any(a => a.Process.Id == pid), Hidden = true, Log = errors.Add, GroundBgr = 0x0A160A, Behind = back }); var g = view.World.Grounds.First(g => g.Area.Left == sx && g.Area.Top == sy); nint pane = view.Panes.First(p => p.Ground == g).Hwnd;
@@ -44,7 +57,7 @@ static class GroundTest
 
     public static int Run(string? shots)
     {
-        string folder = Path.Combine(Path.GetTempPath(), "ground-test-" + Environment.ProcessId); Directory.CreateDirectory(folder); var screens = Screen.All(); var (sx, sy, sw, sh) = screens.First(s => s.X == 0 && s.Y == 0); var errors = new List<string>(); void Shot(CanvasView v, string name) { if (shots == null) return; Directory.CreateDirectory(shots); int i = 0; foreach (var h in Screen.OwnWindows("JarvisDesktop.Canvas")) Screen.SaveWindow(h, Path.Combine(shots, $"{name}-{++i}.bmp")); }
+        string folder = Path.Combine(Path.GetTempPath(), "ground-test-" + Environment.ProcessId); Directory.CreateDirectory(folder); JarvisDesktop.Log.Start(folder, "ground-test"); var screens = Screen.All(); var (sx, sy, sw, sh) = screens.First(s => s.X == 0 && s.Y == 0); var errors = new List<string>(); void Shot(CanvasView v, string name) { if (shots == null) return; Directory.CreateDirectory(shots); int i = 0; foreach (var h in Screen.OwnWindows("JarvisDesktop.Canvas")) Screen.SaveWindow(h, Path.Combine(shots, $"{name}-{++i}.bmp")); }
         CanvasOptions Options(bool on) => new() { Endless = on, Folder = folder, Only = pid => All.Any(a => !a.Process.HasExited && a.Process.Id == pid), Hidden = true, Log = errors.Add, GroundBgr = 0x0A160A };
         CanvasView? view = null; nint me = Process.GetCurrentProcess().Handle;
         try
@@ -79,7 +92,7 @@ static class GroundTest
             var process = Process.GetCurrentProcess(); var cpu = process.TotalProcessorTime; Wait(100); cpu = process.TotalProcessorTime; Thread.Sleep(3000); process.Refresh(); double rest = (process.TotalProcessorTime - cpu).TotalMilliseconds; Check($"at rest it costs nothing ({rest:0} ms in 3 s), slowest gap in a flight {view.Stats.WorstGapMs} ms, {view.Stats.PicturesPerSecond} pictures per second", rest < 20);
         }
         catch (Exception e) { Check("no error in the test itself", false, e.ToString()); }
-        finally { try { view?.Dispose(); } catch (Exception e) { Console.WriteLine(e); } foreach (var x in All) { try { x.Process.Kill(); } catch (InvalidOperationException) { } } try { Directory.Delete(folder, true); } catch (IOException) { } }
+        finally { try { view?.Dispose(); } catch (Exception e) { Console.WriteLine(e); } if (Environment.GetEnvironmentVariable("SHOW") != null) foreach (string l in Lines(Path.Combine(folder, "log.txt")).Where(l => l.Contains("first picture") || l.Contains(" X "))) Console.WriteLine(l); foreach (var x in All) { try { x.Process.Kill(); } catch (InvalidOperationException) { } } try { Directory.Delete(folder, true); } catch (IOException) { } }
         foreach (string e in errors) { Console.WriteLine("  WRONG " + e); _wrong++; } Console.WriteLine(_wrong == 0 ? "all fine" : _wrong + " wrong"); return _wrong == 0 ? 0 : 1;
     }
 }

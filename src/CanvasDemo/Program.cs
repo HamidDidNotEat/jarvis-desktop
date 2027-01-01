@@ -8,6 +8,7 @@ using JarvisDesktop.Canvas;
 // canvas-demo --hidden                             the same without anything on the screen, 25 times, and looks for leftovers
 // canvas-demo --ground [--shots dir]               the endless ground with test windows: drag, zoom, new windows, crash, way back. Nothing is seen
 // canvas-demo --scene <wallpaper> --shots dir     pictures of the ground over this wallpaper. Nothing is seen
+// canvas-demo --where <windows>, --drag x y dx dy  for ui\tests\ground.mjs: where windows stand, and a drag over the (cloaked) empty desktop of the app under test
 // canvas-demo --real                               the same with your real windows, only numbers: nothing is seen, nothing is saved
 // canvas-demo --picture dir                        a picture of the canvas on every screen, without anything on the screen
 // canvas-demo                                      Ctrl+Alt+J shows your real windows, Ctrl+Alt+Win+arrows fly. Ctrl+C ends it
@@ -20,6 +21,7 @@ static class Program
         if (a.Contains("--self-test")) return SelfTest.Run();
         if (a.Contains("--window")) return TestWindow.Run(a);
         if (a.Contains("--hidden")) return Auto.Hidden();
+        if (a.Contains("--where")) return GroundTest.Where(a.SkipWhile(x => x != "--where").Skip(1).Select(nint.Parse)); if (a.Contains("--drag")) return GroundTest.DragPane([.. a.SkipWhile(x => x != "--drag").Skip(1).Take(4).Select(int.Parse)]);
         if (Opt("scene") is { } wall) return GroundTest.Scene(wall, Opt("shots") ?? ".");
         if (a.Contains("--ground")) return GroundTest.Run(Opt("shots"));
         if (a.Contains("--real")) return Auto.Real();

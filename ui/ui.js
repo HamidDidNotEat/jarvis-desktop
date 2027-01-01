@@ -17,7 +17,7 @@
     { id: 'windows', icon: 'window', name: 'Windows', line: 'The shape of every window you open.' },
     { id: 'motion', icon: 'motion', name: 'Motion', line: 'How much moves on your screen.' },
     { id: 'wallpaper', icon: 'image', name: 'Wallpaper', line: 'The picture behind everything.' }, null,
-    { id: 'canvas', icon: 'launcher', name: 'All windows', line: 'Every open window as a live picture, on a space bigger than your screen.' },
+    { id: 'canvas', icon: 'launcher', name: 'Endless desktop', line: 'Your windows lie side by side on a ground without edges.' },
     { id: 'performance', icon: 'gauge', name: 'Performance', line: 'What this look costs, compared with your own Windows.' },
     { id: 'back', icon: 'undo', name: 'Go back', line: 'Everything that is different from your own Windows.' },
     { id: 'app', icon: 'gear', name: 'This app', line: 'Start with Windows, hotkeys, and how to say goodbye.' }
@@ -172,9 +172,11 @@
   };
 
   const key = text => text ? text.split('+').map(n => `<kbd>${esc(n)}</kbd>`).join('') : '<span class="g-off">Off</span>', keyOf = name => App.state.app[name + 'Key'] ?? App.state.app.flyKeys, taken = name => App.state.app.taken.some(t => t === keyOf(name));
-  const canvasPage = () => `
-    ${row('open', 'canvas', 'Show all windows', 'Turn the wheel to zoom, drag to glide, click a window to go there. Esc brings you back.', `<div class="g-keys-end">${key(App.state.app.canvasKey)}<button class="g-btn" data-do="canvas" data-f="canvas" ${App.canvas ? '' : 'disabled'}>Show them</button></div>`)}
-    ${row('fly', 'motion', 'Fly to the next window', 'Straight to the window that lies in this direction.', `<div class="g-keys-end">${key(App.state.app.flyKeys + (App.state.app.flyKeys ? '+an arrow' : ''))}</div>`)}
+  const canvasPage = () => `<div class="g-list">
+    ${row('endless', 'canvas', 'A desktop without edges', App.state.app.endless ? 'Drag the empty desktop to move around. Turn the wheel on it to look from further away. A click on a window brings you there.' : 'Off: the desktop is as large as your screen, as always.', sw('endless', App.state.app.endless))}
+    ${row('beside', 'window', 'New windows lie next to the others', App.state.app.beside ? 'The others make room. Off: they open on top, as Windows does it.' : 'Off: new windows open on top of the others, as Windows does it.', sw('beside', App.state.app.beside))}
+    ${row('open', 'canvas', 'Show all windows', 'Every screen shows all its windows at once. A double click on the empty desktop does the same. Esc brings you back.', `<div class="g-keys-end">${key(App.state.app.canvasKey)}<button class="g-btn" data-do="canvas" data-f="canvas" ${App.canvas ? '' : 'disabled'}>Show them</button></div>`)}
+    ${row('fly', 'motion', 'Fly to the next window', 'Straight to the window that lies in this direction.', `<div class="g-keys-end">${key(App.state.app.flyKeys + (App.state.app.flyKeys ? '+an arrow' : ''))}</div>`)}</div>
     <div class="g-view g-space" aria-hidden="true"><div data-keep="g-full" data-desk="now"></div></div>`;
   /* ---------- this app ---------- */
   const sw = (name, on) => `<button class="m-switch g-switch" role="switch" data-app="${name}" data-f="sw-${name}" aria-checked="${on}" aria-labelledby="n-${name}"><span class="m-knob"><i>${icon('check', 14)}</i></span></button>`;
@@ -258,14 +260,14 @@
   const index = () => [
     ...App.looks.map(l => ({ icon: 'monitor', name: l.name, line: l.line, page: 'looks', row: l.id })),
     ...DATA.looks[0].variants.map(v => ({ icon: 'monitor', name: v.name, line: 'Look: Monolith', page: 'looks', row: 'monolith', f: 'variant-' + v.id })),
-    ...PAGES.filter(p => p && p.id !== 'looks').map(p => ({ icon: p.icon, name: p.name, line: p.line, page: p.id, row: { canvas: 'open', performance: 'kinds', back: 'all', app: 'real' }[p.id] })),
+    ...PAGES.filter(p => p && p.id !== 'looks').map(p => ({ icon: p.icon, name: p.name, line: p.line, page: p.id, row: { canvas: 'endless', performance: 'kinds', back: 'all', app: 'real' }[p.id] })),
     ...App.tunes.filter(t => t.name !== Stage.NAMES[t.part]).map(t => ({ icon: t.icon, name: t.name, line: t.line, page: t.part, key: t.key })),
     ...App.tunes.flatMap(t => (t.options ?? []).filter(o => o[0] !== 'auto').map(([value, name]) => ({ icon: t.icon, name, line: t.name, page: t.part, key: t.key, value }))),
     { icon: 'play', name: 'Animated wallpaper', line: DATA.pc.engine ? 'From your Wallpaper Engine.' : 'With Wallpaper Engine, from Steam.', page: 'wallpaper', key: 'wall', value: 'engine' },
     ...Object.entries(DATA.walls).map(([value, w]) => ({ icon: 'image', name: w.name, line: 'Wallpaper', page: 'wallpaper', key: 'wall', value })),
     ...PARTS().map(([id, p]) => ({ icon: PART_ICON[id], name: p.name, line: `${p.does}. What it costs.`, page: 'performance', row: id })),
     { icon: 'power', name: 'Start with Windows', line: 'Autostart', page: 'app', row: 'autostart' }, { icon: 'monitor', name: 'Practice mode', line: 'Change Windows for real, or only practice.', page: 'app', row: 'real' }, { icon: 'bar', name: 'Its own place for the bar', line: 'Maximized windows end below it.', page: 'app', row: 'space' },
-    { icon: 'search', name: 'Hotkey of the launcher', line: 'Search and start programs', page: 'app', row: 'key-launcher' }, { icon: 'canvas', name: 'Hotkey for all windows', line: 'The view of all windows', page: 'app', row: 'key-canvas' }, { icon: 'clock', name: 'Restore point', line: 'A safety net from Windows itself.', page: 'app', row: 'point' }, { icon: 'file', name: 'Copy a report', line: 'When something went wrong: error, problem, log.', page: 'app', row: 'report' }, { icon: 'leave', name: 'Remove this app', line: 'Say goodbye', page: 'app', row: 'bye' },
+    { icon: 'search', name: 'Hotkey of the launcher', line: 'Search and start programs', page: 'app', row: 'key-launcher' }, { icon: 'canvas', name: 'All windows', line: 'Everything that is open, as live pictures.', page: 'canvas', row: 'open' }, { icon: 'window', name: 'New windows', line: 'Next to the others, or on top.', page: 'canvas', row: 'beside' }, { icon: 'canvas', name: 'Hotkey for all windows', line: 'The view of all windows', page: 'app', row: 'key-canvas' }, { icon: 'clock', name: 'Restore point', line: 'A safety net from Windows itself.', page: 'app', row: 'point' }, { icon: 'file', name: 'Copy a report', line: 'When something went wrong: error, problem, log.', page: 'app', row: 'report' }, { icon: 'leave', name: 'Remove this app', line: 'Say goodbye', page: 'app', row: 'bye' },
     { icon: 'undo', name: 'Put everything back', line: 'Your desktop as it was before this app.', page: 'back', row: 'all' },
     { icon: 'clock', name: 'Undo the last change', line: 'One step back.', page: 'back', row: 'undo' }
   ];

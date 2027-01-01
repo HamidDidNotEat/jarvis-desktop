@@ -84,6 +84,7 @@ static class Native
     [DllImport("gdi32.dll")] public static extern int SetBkMode(nint dc, int mode);
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern nint CreateFont(int h, int w, int e, int o, int weight, uint i, uint u, uint s, uint set, uint p, uint c, uint quality, uint pitch, string face);
     [DllImport("user32.dll")] public static extern bool IsZoomed(nint h);
+    [DllImport("user32.dll")] public static extern int GetMessageTime();
     [DllImport("user32.dll")] public static extern nint GetAncestor(nint h, uint what);
     [DllImport("user32.dll")] public static extern bool SetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
@@ -115,11 +116,11 @@ static class Native
         var i = new MONITORINFOEX { Size = 104 }; return GetMonitorInfo(MonitorFromRect(ref r, 2), ref i) && r.Left <= i.Monitor.Left && r.Top <= i.Monitor.Top && r.Right >= i.Monitor.Right && r.Bottom >= i.Monitor.Bottom;
     }
 
-    /// <summary>A small window that only holds a picture with transparency. Nobody sees it itself (it is cloaked), but its picture can be used in the view, in any size.</summary>
-    public static unsafe nint PictureWindow(string cls, int w, int h, Action<nint> paint)
+    /// <summary>A window that only holds a picture with transparency. Nobody sees it itself (it is cloaked), but its picture can be used in the view, in any size. It is empty until Paint is called.</summary>
+    public static nint PictureWindow(string cls, int w, int h) { nint win = CreateWindowEx(0x80000 | ToolWindow | NoActivate | ClickThrough, cls, "", Popup, 0, 0, w, h, 0, 0, GetModuleHandle(0), 0); if (win != 0) Flag(win, 13, true); return win; }
+    public static nint Paint(nint win, int w, int h, Action<nint> paint)
     {
-        nint win = CreateWindowEx(0x80000 | ToolWindow | NoActivate | ClickThrough, cls, "", Popup, 0, 0, w, h, 0, 0, GetModuleHandle(0), 0); if (win == 0) return 0; Flag(win, 13, true);
-        var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), w); BitConverter.TryWriteBytes(head.AsSpan(8), -h); head[12] = 1; head[14] = 32;
+        if (win == 0) return 0; var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), w); BitConverter.TryWriteBytes(head.AsSpan(8), -h); head[12] = 1; head[14] = 32;
         nint dc = CreateCompatibleDC(0), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map); if (map != 0) paint(bits);
         var at = new POINT(); var from = new POINT(); var size = new SIZE { W = w, H = h }; var blend = new BLEND { Alpha = 255, Format = 1 }; Log.Ok(UpdateLayeredWindow(win, 0, ref at, ref size, dc, ref from, 0, ref blend, 2), "View: picture with transparency");
         SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ShowWindow(win, 4); return win;

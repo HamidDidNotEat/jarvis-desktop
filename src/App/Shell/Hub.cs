@@ -63,11 +63,13 @@ sealed class Hub : SynchronizationContext, IDisposable
     public override void Send(SendOrPostCallback d, object? state) { if (Environment.CurrentManagedThreadId == _thread) d(state); else throw new NotSupportedException(); }
     public override SynchronizationContext CreateCopy() => this;
 
+    /// <summary>Counts the flights of the view. They last as long as one message, and that is right.</summary>
+    public static Func<long> Flights = () => 0;
     public static void Loop()
     {
         while (GetMessage(out var m, 0, 0, 0) > 0)
         {
-            TranslateMessage(ref m); (_job, _menu) = ("", false); long start = Stopwatch.GetTimestamp(); DispatchMessage(ref m); double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds; if (ms < 150 || _menu) continue;
+            TranslateMessage(ref m); (_job, _menu) = ("", false); long flights = Flights(), start = Stopwatch.GetTimestamp(); DispatchMessage(ref m); double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds; if (ms < 150 || _menu || Flights() != flights) continue;
             var name = new char[80]; int n = GetClassNameW(m.Hwnd, name, 80); Log.Warn($"Slow: {ms:0} ms for message 0x{m.Message:x} (w {m.W}) in window {new string(name, 0, n)} {_job}");           // the whole process stood still for so long
         }
     }

@@ -32,6 +32,10 @@ public static class Jd {
     public static bool PlainColor(uint c) { ((IWall)new Wall()).SetColor(c); return SpiText(0x14, 0, "", 3); }
     public static bool Picture(int position, string[] ids, string[] files) { IWall w = (IWall)new Wall(); if (w.SetPosition(position) < 0) return false; bool same = true; foreach (string f in files) if (f != files[0]) same = false; if (same) return w.SetWallpaper(null, files[0]) >= 0; bool any = false; for (int i = 0; i < ids.Length; i++) any = w.SetWallpaper(ids[i], files[i]) >= 0 || any; return any; }
     public static void PlainWindows() { EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h)) { uint v = 0; DwmSetWindowAttribute(h, 33, ref v, 4); v = 0xFFFFFFFF; DwmSetWindowAttribute(h, 35, ref v, 4); DwmSetWindowAttribute(h, 36, ref v, 4); } return true; }, IntPtr.Zero); }
+    [StructLayout(LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box r); [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out Box r, int s); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid); [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, uint how); [DllImport("user32.dll")] static extern IntPtr MonitorFromRect(ref Box r, uint how);
+    public static bool Visible(long window) { Box r; return DwmGetWindowAttribute(new IntPtr(window), 9, out r, 16) == 0 && MonitorFromRect(ref r, 0) != IntPtr.Zero; }
+    public static bool Bring(long window, uint process, int left, int top) { IntPtr h = new IntPtr(window); uint pid; GetWindowThreadProcessId(h, out pid); Box f, w; if (pid != process || DwmGetWindowAttribute(h, 9, out f, 16) != 0 || !GetWindowRect(h, out w)) return false; return SetWindowPos(h, IntPtr.Zero, w.L + left - f.L, w.T + top - f.T, 0, 0, 0x15); }
     public static void Tell(string what) { IntPtr r; SendMessageTimeout(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, what, 2, 400, out r); }
     public static IntPtr Load(string file) { IntPtr k; int e = RegLoadAppKeyW(file, out k, 0xF003F, 0, 0); if (e != 0) throw new Exception("private registry file: " + e); return k; }
 }
@@ -80,8 +84,8 @@ function Set-WindowsBack($v) {
     $d = @($v.Data); $name = ($v.Path -split '\\')[1]
     if ($test -and $name -ne 'Terminal') { "  (test) $($v.Id): $(@{ Effects = 'animation'; Taskbar = 'taskbar'; Colors = 'accent color'; Desktop = 'picture' }[$name]) would go back to $($d -join ', ')"; return }
     switch ($name) {
-        'Effects' { if (-not [Jd]::Effect($v.Name, $d[0] -eq '1')) { throw 'refused' }; "  animations: $(if ($d[0] -eq '1') { 'on' } else { 'off' })" }
-        'Taskbar' { if (-not [Jd]::TaskbarHides($d[0] -eq '1')) { throw 'refused' }; "  taskbar: $(if ($d[0] -eq '1') { 'hides itself, as before' } else { 'always there' })" }
+        'Effects' { if (-not [Jd]::Effect($v.Name, $d[0] -eq '1')) { throw 'refused' }; if ($d.Count -gt 1 -and $v.Name -eq 'MinimizeAnimation') { $at = 'HKCU:\Control Panel\Desktop\WindowMetrics'; if ($d[1] -eq '-') { Remove-ItemProperty $at -Name MinAnimate -ErrorAction SilentlyContinue } else { Set-ItemProperty $at -Name MinAnimate -Value $d[1].Substring(1) -Type String } }; "  animations: $(if ($d[0] -eq '1') { 'on' } else { 'off' })" }
+        'Taskbar' { if (-not [Jd]::TaskbarHides($d[0] -eq '1')) { throw 'refused' }; if ($d[0] -ne '1') { foreach ($n in 'StuckRects3', 'MMStuckRects3') { $at = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\$n"; $k = Get-Item $at -ErrorAction SilentlyContinue; if ($k) { foreach ($x in $k.GetValueNames()) { $b = $k.GetValue($x); if ($b -is [byte[]] -and $b.Length -gt 8 -and ($b[8] -band 1)) { $b[8] = $b[8] -band 0xFE; Set-ItemProperty $at -Name $x -Value $b -Type Binary } } } } }; "  taskbar: $(if ($d[0] -eq '1') { 'hides itself, as before' } else { 'always there' })" }
         'Colors'  { [Jd]::Accent([Convert]::ToUInt32($d[0], 16), [Convert]::ToUInt32($d[1], 16)); '  accent color' }
         'Desktop' {
             $say = @{}; foreach ($x in $d | Where-Object { $_ -notmatch '\|' }) { $k, $w = $x -split '=', 2; $say[$k] = $w }
@@ -103,6 +107,11 @@ if (-not $test) {
     'Closing the app ...'; [Jd]::NoStrips(); Get-Process JarvisDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $Keep } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; [Jd]::ForgetDeadStrips(); [Jd]::PlainWindows()      # bar, dock and the strip at the top disappear with it
     Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Jarvis Desktop' -ErrorAction SilentlyContinue                                                            # it no longer starts with Windows
     foreach ($f in 'desk.json', 'order.json', 'icons.json') { $at = Join-Path $Folder $f; if (Test-Path -LiteralPath $at) { Move-Item -LiteralPath $at "$at.old" -Force } }                                 # and it will not put the look on again
+}
+# The endless desktop: windows that were out of view come back onto the screen
+$ground = Join-Path $Folder 'ground.json'; if (-not $test -and (Test-Path -LiteralPath $ground)) {
+    $n = 0; try { foreach ($w in @((Get-Content -Raw -Encoding UTF8 -LiteralPath $ground | ConvertFrom-Json).Windows)) { if ($w.Touched -and [Jd]::Visible($w.Window)) { continue }; $x, $y = if ($w.Touched) { (80 + 30 * ($n % 10)), (80 + 30 * ($n % 10)) } else { $w.Home[0], $w.Home[1] }; if ([Jd]::Bring($w.Window, $w.Process, $x, $y)) { $n++ } } } catch { '  the places of the windows could not be read' }
+    Remove-Item -LiteralPath $ground -Force -ErrorAction SilentlyContinue; "  $n windows are where they were before"
 }
 if (-not $test) { $we = (Get-ItemProperty 'HKCU:\Software\WallpaperEngine' -ErrorAction SilentlyContinue).installPath; if ($we -and (Test-Path -LiteralPath $we) -and (Get-Process wallpaper64, wallpaper32 -ErrorAction SilentlyContinue)) { & $we -control play; '  Wallpaper Engine plays again' } }
 if (-not $saved.Count) { 'Nothing to put back: the app has not changed any Windows setting, or everything is back already.'; return }

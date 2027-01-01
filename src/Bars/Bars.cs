@@ -15,6 +15,10 @@ public sealed record BarsOptions
     public Action OpenWindow { get; init; } = () => { }; public Action AllWindows { get; init; } = () => { }; public Action<string> Log { get; init; } = _ => { };
     /// <summary>Asked first when an app in the dock is clicked: when the view of all windows is open, it flies there itself.</summary>
     public Func<nint, bool> FlyTo { get; init; } = _ => false;
+    /// <summary>The windows on the ground of a screen and the part in view, for the small map in the bar. Null = the desktop is as large as the screen.</summary>
+    public Func<nint, (List<(Layout.Rect Place, bool Front)> Windows, Layout.Rect View)?> Ground { get; init; } = _ => null;
+    /// <summary>The wheel over the bar: look at the desktop from further away, or closer.</summary>
+    public Action<int> Zoom { get; init; } = _ => { };
     /// <summary>True: a full-screen program is in front. The hotkeys sleep then, so that no game loses a key.</summary>
     public Action<bool> FullScreen { get; init; } = _ => { };
     /// <summary>For tests: only the windows of these programs count.</summary>
@@ -63,9 +67,11 @@ public sealed class Bars : IDisposable
     internal static void Wake() { if (_one is { } b) PostMessage(b._hwnd, Run, 0, 0); }
     internal static void OnMain(Action job) { Queue.Enqueue(job); if (_one is { } b) PostMessage(b._hwnd, Jobs, 0, 0); }
     internal static void Report(string text) => _one?._o.Log("Bar: " + text);
-    internal void OpenWindow() => _o.OpenWindow(); internal void AllWindows() => _o.AllWindows(); internal bool FlyTo(nint window) => _o.FlyTo(window);
+    internal void OpenWindow() => _o.OpenWindow(); internal void AllWindows() => _o.AllWindows(); internal void Zoom(int steps) => _o.Zoom(steps); internal (List<(Layout.Rect Place, bool Front)> Windows, Layout.Rect View)? Map(nint monitor) => _o.Ground(monitor); internal bool FlyTo(nint window) => _o.FlyTo(window);
     /// <summary>The view of all windows is open: then nothing covers the dock.</summary>
     public bool CanvasOpen { set { if (_canvas == value) return; _canvas = value; if (_style != null) Look(); } }
+    /// <summary>The ground has moved below the screen, other windows are in view now.</summary>
+    public void Again() { if (_style != null) Soon(15); }
     /// <summary>True while the user is asked "Keep this look?": then bar and dock are in view above everything, so that there is something to judge.</summary>
     public bool Present { set { if (_present == value) return; _present = value; if (_style != null) Look(); } }
     public bool Any => _style != null;
@@ -101,12 +107,12 @@ public sealed class Bars : IDisposable
         }
         catch (Exception e) { Log.Error("Bar: style could not be shown", e); Clear(); _style = null; }
     }
-    /// <summary>The bar over the full width and the island get a strip of their own. The two small corners do not: they step aside for maximized windows.</summary>
+    /// <summary>The bar gets a strip of its own at the top. So maximized windows end below it, and it covers no desktop icon.</summary>
     void Reserve()
     {
         foreach (var s in _stages)
         {
-            if (s.Bar != null && _style!.Bar != "corners") s.Top = new(s.Screen, 1, (int)MathF.Round((float)((_style.Bar == "strip" ? 34 : 42) * s.Unit)), () => Soon(30));
+            if (s.Bar != null) s.Top = new(s.Screen, 1, (int)MathF.Round((float)((_style!.Bar switch { "strip" => 34, "corners" => 52, _ => 42 }) * s.Unit)), () => Soon(30));
             if (s.Main && _dock != null && _style!.Dock == "side") s.Side = new(s.Screen, 0, (int)(60 * s.Unit), () => Soon(30));
         }
     }
@@ -129,9 +135,9 @@ public sealed class Bars : IDisposable
         nint front = GetForegroundWindow(); if (_o.Only is { } only) { GetWindowThreadProcessId(front, out uint pid); if (!only(pid)) front = 0; } nint home = front == 0 ? 0 : MonitorFromWindow(front, 0); var windows = WindowList.Read(_o.Only); Follow(front);
         foreach (var s in _stages)
         {
-            var top = windows.FirstOrDefault(w => !w.Minimized && w.Monitor == s.Monitor); s.Full = home == s.Monitor && FullScreen(s, front) || top != null && FullScreen(s, top.Handle);
+            var top = windows.FirstOrDefault(w => !w.Minimized && w.Monitor == s.Monitor && w.Place.Meets(s.Screen)); s.Full = home == s.Monitor && FullScreen(s, front) || top != null && FullScreen(s, top.Handle);
             bool large = s.Top == null && top != null && IsZoomed(top.Handle);                                      // without a strip of its own, the bar leaves the upper edge to the title bar of a maximized window
-            s.Bar?.Come(!s.Full && (_canvas || _present || !large)); s.Bar?.Title(top?.Title ?? "");
+            s.Bar?.Come(!s.Full && (_canvas || _present || !large)); s.Bar?.Title(top?.Title ?? ""); s.Bar?.Look();
         }
         Game(_stages.Any(s => s.Full && s.Monitor == home), front); if (_dock == null) return; bool full = Main.Full, menu = _menuUp?.IsOpen == true, launch = _launcher is { IsOpen: true } l && l.At.Main && _style.Dock != "side";
         _dock.Update(windows, front); if (_called && !Near()) _called = false; if (_called) Soon(300); var d = _dock.Place; bool covered = windows.Any(w => !w.Minimized && w.Place.Left < d.Right && w.Place.Right > d.Left && w.Place.Top < d.Bottom && w.Place.Bottom > d.Top);

@@ -45,14 +45,14 @@ sealed class Cover : IDisposable
     public Item? Front, Hover, Selected, Goal; public (int Left, int Top, int Bottom) Room;
     /// <summary>A window that lies above the cover itself: a new one, for which the others make room.</summary>
     public nint Above;
-    readonly Plates _plates; readonly Label _label; readonly byte _dim; readonly nint _desktop; readonly Dots _dots; readonly bool _live; double _strength; byte _light = 255; bool _wasMoving, _held;
+    readonly Plates _plates; Label? _label; readonly byte _dim; readonly nint _desktop; readonly Dots _dots; readonly bool _live; double _strength; byte _light = 255; bool _wasMoving, _held;
 
     public Cover(string windowClass, Ground ground, Plates plates, byte dim, bool live, nint above, nint behind)
     {
         (Ground, _plates, _dim, _live, Above) = (ground, plates, dim, live, above); var area = ground.Area; Camera = new(area.Width, area.Height);
         Hwnd = CreateWindowEx(ToolWindow | (live ? NoActivate : 0), windowClass, "Jarvis Desktop canvas", Popup, area.Left, area.Top, area.Width, area.Height, 0, 0, GetModuleHandle(0), 0); Log.Ok(Hwnd != 0, $"View: create canvas window {area.Left},{area.Top} {area.Width}x{area.Height}");
         if (Hwnd == 0) throw new InvalidOperationException("The canvas window could not be created");
-        Flag(Hwnd, 3, true); Flag(Hwnd, 13, true); _desktop = Desktop(behind != 0 ? behind : GetShellWindow()); _dots = new(Hwnd, plates); if (live) _dots.Connect(Dots.Most(area.Width, area.Height)); _label = new(Hwnd, ground.Scale);
+        Flag(Hwnd, 3, true); Flag(Hwnd, 13, true); _desktop = Desktop(behind != 0 ? behind : GetShellWindow()); _dots = new(Hwnd, plates); if (live) _dots.Connect(Dots.Near(area.Width, area.Height));
         foreach (var s in Enumerable.Reverse(ground.Present)) { var i = new Item(s); Items.Add(i); i.Connect(Hwnd, plates); } Front = Items.LastOrDefault(i => !i.Window.Minimized) ?? Items.LastOrDefault();
         var rest = Rest(live ? null : Front); Camera.Jump(rest.X, rest.Y, 1);
     }
@@ -92,6 +92,9 @@ sealed class Cover : IDisposable
         var b = Bounds(); double air = 36 * Scale, top = Room.Top + air, bottom = Room.Bottom + air, left = Room.Left, w = (Area.Width - left) * .88, h = Area.Height - top - bottom, zoom = Math.Clamp(Math.Min(w / (b.R - b.L), h / (b.B - b.T)), Camera.MinZoom, .8);
         return ((b.L + b.R) / 2 - left / 2 / zoom, (b.T + b.B) / 2 - ((top - bottom) / 2) / zoom, zoom);
     }
+
+    /// <summary>From further away more dots are needed. They have to lie below the windows, so the windows are asked for again.</summary>
+    public void MoreDots() { if (!_live) return; _dots.Connect(Dots.Most(Area.Width, Area.Height)); foreach (var i in Items) i.Connect(Hwnd, _plates); }
 
     /// <summary>Windows lie side by side on the ground. One that is covered by others glides to a free place next to them. (A small one on the corner of a big one may stay.)</summary>
     public void Spread()
@@ -147,8 +150,8 @@ sealed class Cover : IDisposable
         return there.Where(c => c.Way.Aside <= c.Way.Along).OrderBy(c => c.Way.Along + 2 * c.Way.Aside).Concat(there.OrderBy(c => c.Way.Along + 3 * c.Way.Aside)).Select(c => c.Item).FirstOrDefault();
     }
 
-    public void ShowLabel() { var i = Hover ?? Selected; if (i == null || Camera.Zoom > .9995) { _label.Hide(); return; } _label.Show(i.Window.Title, Area.Left + (i.Shown.Left + i.Shown.Right) / 2, Area.Top + i.Shown.Bottom + (int)(10 * Scale), Area); }
-    public void HideLabel() => _label.Hide();
+    public void ShowLabel() { var i = Hover ?? Selected; if (i == null || Camera.Zoom > .9995) { _label?.Hide(); return; } (_label ??= new(Hwnd, Scale)).Show(i.Window.Title, Area.Left + (i.Shown.Left + i.Shown.Right) / 2, Area.Top + i.Shown.Bottom + (int)(10 * Scale), Area); }
+    public void HideLabel() => _label?.Hide();
 
-    public void Dispose() { _label.Dispose(); foreach (var i in Items) i.Disconnect(); _dots.Dispose(); if (_desktop != 0) DwmUnregisterThumbnail(_desktop); DestroyWindow(Hwnd); }
+    public void Dispose() { _label?.Dispose(); foreach (var i in Items) i.Disconnect(); _dots.Dispose(); if (_desktop != 0) DwmUnregisterThumbnail(_desktop); DestroyWindow(Hwnd); }
 }

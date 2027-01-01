@@ -22,7 +22,7 @@
 .strip .right { gap: calc(var(--u) * 20); } .strip .d-time { font-size: calc(var(--u) * 16); }
 .spaces { gap: calc(var(--u) * 4); } .spaces i { width: calc(var(--u) * 26); height: calc(var(--u) * 22); display: grid; place-items: center; font-size: calc(var(--u) * 13); opacity: .75; } .spaces .on { background: var(--accent); color: var(--on); opacity: 1; font-weight: 600; }
 .d-title { position: absolute; left: 50%; translate: -50% 0; opacity: .85; }
-.corner { top: calc(var(--u) * 14); height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 18); gap: calc(var(--u) * 20); border-radius: calc(var(--u) * 21); border: calc(var(--u) * 1.5) solid rgb(255 255 255 / .2); }
+.corner { top: calc(var(--u) * 7); height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 18); gap: calc(var(--u) * 20); border-radius: calc(var(--u) * 21); border: calc(var(--u) * 1.5) solid rgb(255 255 255 / .2); }
 .corner.left { left: calc(var(--u) * 14); } .corner.rightc { right: calc(var(--u) * 14); }
 .taskbar { left: 0; right: 0; bottom: 0; height: calc(var(--u) * 48); justify-content: center; border-top: calc(var(--u) * 1) solid rgb(255 255 255 / .09); }
 .taskbar .mid { gap: calc(var(--u) * 6); } .taskbar .right { position: absolute; right: calc(var(--u) * 16); gap: calc(var(--u) * 14); } .taskbar .d-date { margin: 0; text-align: right; opacity: 1; }
@@ -34,7 +34,7 @@
 .taskbar .app { width: calc(var(--u) * 42); height: calc(var(--u) * 42); border-radius: calc(var(--u) * 5); } .taskbar .app img { width: calc(var(--u) * 26); height: calc(var(--u) * 26); } .taskbar .app::after { height: calc(var(--u) * 3) !important; bottom: calc(var(--u) * 1); }
 .float { left: 50%; translate: -50% 0; bottom: calc(var(--u) * 12); height: calc(var(--u) * 69); padding: 0 calc(var(--u) * 10); border: calc(var(--u) * 2) solid rgb(255 255 255 / .26); border-radius: calc(var(--u) * 21); }
 .side { left: 0; top: 0; bottom: 0; width: calc(var(--u) * 60); flex-direction: column; padding-top: calc(var(--u) * 10); border-right: calc(var(--u) * 1.5) solid rgb(255 255 255 / .16); }
-.strip ~ .side { top: calc(var(--u) * 34); } .corner ~ .side { top: calc(var(--u) * 70); }
+.strip ~ .side { top: calc(var(--u) * 34); } .corner ~ .side { top: calc(var(--u) * 62); }
 /* the Windows taskbar stays free: a floating dock stands above it, a dock on the left ends at it */
 .taskbar ~ .float { bottom: calc(var(--u) * 60); } .taskbar ~ .side { bottom: calc(var(--u) * 48); }
 .side .app { height: calc(var(--u) * 54); border-radius: 0; } .side .app::after { bottom: auto !important; left: 0; width: calc(var(--u) * 4) !important; height: calc(var(--u) * 24) !important; border-radius: 0; }
