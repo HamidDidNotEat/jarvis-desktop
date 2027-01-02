@@ -4,7 +4,7 @@ One light app that gives Windows 11 the look and feel of a Linux desktop. It has
 
 ![The window of the app with the look Monolith](docs/pictures/looks.png)
 
-> **Early version.** The automatic tests run against a pretend Windows, so they prove the logic, not every PC. The real changes to Windows have not been tried for days on many computers yet. The app starts in practice mode, where Windows is not changed. Make a restore point before you switch it to real.
+> **Early version.** The automatic tests run against a pretend Windows, so they prove the logic, not every PC. The real changes to Windows have not been tried for days on many computers yet. The app starts in practice mode, where no setting of Windows is changed. Make a restore point before you switch it to real.
 
 ## What it does
 
@@ -34,7 +34,7 @@ It needs Windows 11 (x64) and the WebView2 runtime, which is a part of Windows 1
 
 1. Unpack the zip into a folder where it can stay, for example `Documents\Jarvis Desktop`.
 2. Start `JarvisDesktop.exe`. The program is not signed, so Windows SmartScreen shows a warning the first time.
-3. Choose a look and press **Use this look**. This is practice mode: Windows is not changed.
+3. Choose a look and press **Use this look**. This is practice mode: no setting of Windows is changed.
 4. When you like it: page **This app**, make a **Windows restore point**, then switch on **Change Windows for real**. You see a list of everything that will change before you say yes.
 5. After every change you have 15 seconds to say **Keep it**. If you do nothing, the old look comes back.
 

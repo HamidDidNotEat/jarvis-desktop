@@ -36,4 +36,4 @@ Remove it   Page "This app", "Put everything back". Then close the app and delet
 
 ONLY IN THE VIRTUAL MACHINE
 "Test everything (VM only).cmd" tries all looks by itself, takes pictures, puts everything back and compares
-every value. It takes about two minutes, and the mouse moves by itself. Then the report is in the clipboard: paste it into the chat with Claude.
+every value. It takes about three minutes, and the mouse moves by itself. Then the report is in the clipboard: paste it into the chat with Claude.

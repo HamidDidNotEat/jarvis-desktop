@@ -37,7 +37,7 @@ static class VmCheck
     public static int Run()
     {
         if (!IsVm && Fake == null) { Win32.MessageBox(0, "This test really changes Windows, so it only runs in the virtual machine.\n\nNothing was changed.", "Jarvis Desktop", 0x30); return 2; }
-        if (Box("This tries every look for real, takes pictures and then puts everything back. It takes about two minutes.\n\nPlease do not touch the mouse during that time. Start?", "Jarvis Desktop: test in the virtual machine", 0x24) != 6) return 0;
+        if (Box("This tries every look for real, takes pictures and then puts everything back. It takes about three minutes, and the mouse moves by itself.\n\nPlease do not touch mouse and keyboard during that time. Start?", "Jarvis Desktop: test in the virtual machine", 0x24) != 6) return 0;
         _folder = Fake != null ? Path.Combine(Fake, "report") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Jarvis report"); Directory.CreateDirectory(_folder); foreach (string f in Directory.GetFiles(_folder)) File.Delete(f);
         string data = Path.Combine(Path.GetTempPath(), "Jarvis check"); if (Directory.Exists(data)) Directory.Delete(data, true); Directory.CreateDirectory(data); Log.Start(data, "check");
         if (Hub.Tell(Hub.Background, "quit")) Thread.Sleep(2500);

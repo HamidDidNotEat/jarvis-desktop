@@ -48,7 +48,7 @@ window.TIPS = {
   'pick:dockShow:always': 'The dock keeps a strip of the screen for itself. Maximized windows end next to it.',
   'pick:dockShow:room': 'You see the dock on the free desktop. When a window needs the place, it leaves. Hold the mouse at the edge for a moment to call it.',
   'pick:dockShow:edge': 'The dock is hidden. Hold the mouse at the edge for a moment, and it comes.',
-  'row:real': 'In practice mode you can try everything, and no setting of Windows is touched. Switch it on when you like what you see.',
+  'row:real': 'In practice mode no setting of Windows is touched. Only the parts of this app itself are there, and the endless desktop, which moves your windows. Switch it on when you like what you see.',
   'row:autostart': 'Bar, dock and the endless desktop are there as soon as you sign in.',
   'row:icon': 'So you can always open the app, also when its bar is gone or it was closed.',
   'row:key-home': 'The emergency key. It works everywhere, also in full-screen programs, and brings back your own Windows at once.',

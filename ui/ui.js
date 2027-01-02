@@ -34,7 +34,7 @@
     <div class="g-panel">
       <div class="g-glass" aria-hidden="true"><div class="g-pics"></div><div class="g-dark"></div></div>
       <div class="g-strip"></div>
-      <header class="g-title"><span class="g-app">${icon('sliders', 18)}</span>Jarvis Desktop<p class="g-practice" hidden>Practice mode: Windows is not changed</p></header>
+      <header class="g-title"><span class="g-app">${icon('sliders', 18)}</span>Jarvis Desktop<p class="g-practice" hidden>Practice mode: no setting of Windows is changed</p></header>
       <p class="g-say" role="status"></p>
       <div class="winbtns"><button tabindex="-1" data-win="minimize" aria-label="Minimize">${icon('minimize', 14)}</button><button tabindex="-1" data-win="maximize" aria-label="Maximize">${icon('maximize', 14)}</button><button tabindex="-1" data-win="close" aria-label="Close">${icon('close', 14)}</button></div>
       <aside class="g-rail">
@@ -56,7 +56,7 @@
     <div class="g-ask" role="dialog" aria-modal="true" aria-labelledby="g-ask-h" inert><form class="g-box"><h2 id="g-ask-h"></h2><p></p><div class="g-ask-in"></div><div class="g-ask-do"></div></form></div>
     <section class="g-keep" role="alertdialog" aria-labelledby="g-keep-h" aria-describedby="g-keep-p g-keep-q" inert>
       <b class="g-left" aria-hidden="true">15</b>
-      <div><h2 id="g-keep-h">Keep this look?</h2><p id="g-keep-p">Without an answer, your old look comes back.</p><p id="g-keep-q" class="g-exercise" hidden>Practice mode: Windows itself is not changed.</p></div>
+      <div><h2 id="g-keep-h">Keep this look?</h2><p id="g-keep-p">Without an answer, your old look comes back.</p><p id="g-keep-q" class="g-exercise" hidden>Practice mode: no setting of Windows is changed.</p></div>
       <button class="g-btn" data-do="revert"><i class="g-fill"></i><span>Go back</span></button>
       <button class="g-btn g-main" data-do="keep">Keep it</button>
     </section>`;
@@ -214,7 +214,7 @@
   const keyRow = (name, ico, title, line) => row('key-' + name, ico, title, taken(name) ? 'Another program uses these keys already. Choose others.' : line, `<div class="g-keys-end">${recording === name ? '<span class="g-press">Press the new keys</span>' : key(keyOf(name) + (name === 'fly' && keyOf(name) ? '+an arrow' : ''))}<button class="g-btn" data-key-for="${name}" data-f="key-${name}">${recording === name ? 'Cancel' : 'Change'}</button></div>`);
   const appPage = () => {
     const a = App.state.app; return `<div class="g-list">
-      ${row('real', 'monitor', 'Change Windows for real', a.real ? 'Every old value is saved first. Off: Windows goes back, only bar, dock and launcher stay.' : 'Practice mode: only bar, dock and launcher are real. On: colors, wallpaper, taskbar and windows too.', sw('real', a.real))}
+      ${row('real', 'monitor', 'Change Windows for real', a.real ? 'Every old value is saved first. Off: Windows goes back, only bar, dock, launcher and endless desktop stay.' : 'Practice mode: only bar, dock, launcher and endless desktop. On: colors, wallpaper, taskbar and windows too.', sw('real', a.real))}
       ${row('autostart', 'power', 'Start with Windows', 'Bar and dock are there when you sign in.', sw('autostart', a.autostart))}
       ${row('icon', 'plus', 'Icon on the desktop', 'And in the Start menu. So you can always open this app.', sw('icon', a.icon))}
       ${keyRow('home', 'undo', 'My own Windows, at once', 'Puts everything back when something goes wrong. Works everywhere.')}

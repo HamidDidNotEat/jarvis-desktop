@@ -2,7 +2,7 @@
 
 ## The first minutes
 
-Start `JarvisDesktop.exe`. The app begins in **practice mode**: you can try everything, and Windows is not changed. The line at the top of the window says so.
+Start `JarvisDesktop.exe`. The app begins in **practice mode**: you can try everything, and no setting of Windows is changed. Only bar, dock, launcher and the endless desktop are there, and that one moves your windows. The line at the top of the window says so.
 
 1. Page **Looks**: click a look. The picture shows how your desk would be.
 2. Press **Use this look**. The first time, the app asks **Change Windows for real?** and lists every setting that would change. Choose **Only practice** or **Change Windows**.
