@@ -18,7 +18,9 @@ sealed class JarvisApp : IDisposable
     readonly Store _store; readonly SettingsEngine _engine; readonly Changer _changer; readonly WindowPaint _paint = new(); readonly MovingWallpaper _moving; FileSystemWatcher? _watch; bool _engineAsked, _engineLooking, _engineThere, _follow, _ownDesktop; int _engineLooks; Switches _switches; List<Line> _changes = []; List<string> _refused = [], _taken = []; Look _look; bool _game, _changing, _asleep, _ending; int _engineTries;
 
     /// <summary>In practice mode only our own bar, dock, launcher and the view of all windows are real, because they disappear with the app. Everything else is only remembered.</summary>
-    public bool Practice => !_switches.Real;
+    public bool Practice => !_switches.Real || Shielded;
+    /// <summary>A hidden test run on a real Windows never changes it, whatever the file with the switches says. (Once it did.)</summary>
+    bool Shielded => _hidden && Live.Os is WindowsItself;
     /// <summary>The user's own desktop can be seen: no look is in use, or it is only tried in practice mode. Then Wallpaper Engine is the user's business, not ours.</summary>
     bool OwnDesktop => Practice || _desk.Active.IsMyWindows;
 
