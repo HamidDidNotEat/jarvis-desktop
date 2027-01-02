@@ -17,6 +17,8 @@ One light app that gives Windows 11 the look and feel of a Linux desktop. It has
 - **Performance.** Shows what every part really costs on your PC, measured, not guessed.
 - **A way back.** Every old value is saved before the first change. One click puts everything back, also when the app itself is broken.
 
+![The endless desktop from further away, with test windows and the dots switched on](docs/pictures/endless.png)
+
 ![Your desk as a map: click a part to change it](docs/pictures/desk.png)
 
 ## Download

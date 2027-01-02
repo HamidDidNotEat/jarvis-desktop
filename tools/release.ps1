@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'; $app = Split-Path $PSScriptRoot -Parent; $to = 
 $exe = Join-Path $to 'JarvisDesktop.exe'; if (Test-Path $exe) { & $exe --quit; Start-Sleep 1 }          # a running copy would block its own files
 dotnet publish (Join-Path $app 'src\App\App.csproj') -c Release --artifacts-path $work -v q --nologo; if ($LASTEXITCODE) { throw 'The build failed' }
 New-Item -ItemType Directory -Force $to | Out-Null; Get-ChildItem $to | Remove-Item -Recurse -Force
-Copy-Item (Join-Path $work 'publish\App\release_win-x64\*') $to -Recurse -Exclude *.pdb, *.xml
+Copy-Item (Join-Path $work 'publish\App\release_win-x64\*') $to -Recurse -Exclude *.pdb, *.xml; Copy-Item (Join-Path $app 'LICENSE') (Join-Path $to 'LICENSE.txt')
 function Size($folder) { '{0} files, {1:n1} MB' -f (Get-ChildItem $folder -Recurse -File).Count, ((Get-ChildItem $folder -Recurse -File | Measure-Object Length -Sum).Sum / 1MB) }
 "$(Size $to) in $to"
 if ($Vm) {
