@@ -33,7 +33,7 @@ sealed class JarvisApp : IDisposable
         _canvas = new(new CanvasOptions { Log = t => Log.Write("Canvas: " + t), Hidden = hidden, Folder = dataFolder, Only = Only, EachPicture = Frames.Step, Room = _bars.RoomOn }); _canvas.Opened += () => _bars.CanvasOpen = true; _canvas.Closed += () => _bars.CanvasOpen = false; _canvas.Landed += _bars.Again; Hub.Flights = () => _canvas.Flights + Frames.Runs; Frames.Others = () => _canvas.Flying;
         _desk = new(dataFolder, (from, to) => { if (_desk == null) return; Log.Write($"{(Practice ? "Practice" : "Change")}: {from.Id} -> {to.Id}"); Wear(to); }); _look = Looks.Of(_desk.Active);
         hub.OnHotkey = id => { Log.Write("Hotkey: " + id switch { 1 => "all windows", 6 => "launcher", 7 => "report", 8 => "open the window", 9 => "my own Windows", 10 => "picture of the screens", _ => "fly " + (Direction)(id - 2) }); switch (id) { case 1: _canvas.Toggle(); break; case 6: _bars.Launch(); break; case 7: Report("hotkey"); break; case 8: Do("window"); break; case 9: Home(); break; case 10: Shoot(); break; default: _canvas.Fly((Direction)(id - 2)); break; } };
-        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); _canvas.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); _ownDesktop = OwnDesktop && _engine.Originals.Count == 0; if (!hidden && OwnDesktop) { WindowsItself.ShowTaskbars(); CanvasView.IconsHome(); /* after a crash */ } if (_desk.Active.IsMyWindows && _ownDesktop) { _moving.Note(); Dress(_look); } else Wear(_desk.Active);
+        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); _canvas.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); _ownDesktop = OwnDesktop && _engine.Originals.Count == 0; if (!hidden && OwnDesktop) { WindowsItself.ShowTaskbars(); CanvasView.IconsHome(); /* after a crash */ } if (!hidden) Moved(); if (_desk.Active.IsMyWindows && _ownDesktop) { _moving.Note(); Dress(_look); } else Wear(_desk.Active);
         if (_desk.Active.IsMyWindows) Own();
     }
 
@@ -238,6 +238,12 @@ sealed class JarvisApp : IDisposable
     {
         var (all, old) = Bars.Bars.Programs(_folder); Hub.Tell(Hub.Window, JsonSerializer.Serialize(new { why = "apps", state = new { }, apps = new { mine = _bars.Shown().Select(a => new { name = a.Name, target = a.Target, icon = a.Icon }), all = all.Take(1500).Select(a => new { name = a.Name, target = a.Target, about = a.About, icon = a.Icon }), own = _switches.Apps != null, making = old && again } }, Json));
         if (!old || !again) return; string what = Bars.Bars.MakePrograms(_folder); ThreadPool.UnsafeQueueUserWorkItem(_ => { try { using var p = Helper(what); p?.WaitForExit(90000); } catch (Exception e) { Log.Error("The list of programs", e); } _hub.Post(_ => { if (!_ending) SendApps(false); }, null); }, null);
+    }
+    /// <summary>Each version has a folder of its own. So when another copy is used than the last time, autostart and icon have to open this one.</summary>
+    void Moved()
+    {
+        string file = Path.Combine(_folder, "exe.txt"), now = Environment.ProcessPath ?? ""; try { if (File.Exists(file) && File.ReadAllText(file) == now) return; File.WriteAllText(file, now); } catch (IOException e) { Log.Quiet(e); return; }
+        bool line = Autostart.Follow(), icon = Shortcut.On; if (icon) try { Helper($"--shortcut \"{_folder}\" on")?.Dispose(); } catch (System.ComponentModel.Win32Exception e) { Log.Error("The icon of the app", e); } Log.Write($"This copy of the app is used for the first time{(line ? ", it starts with Windows now instead of the other one" : "")}{(icon ? ", the icon opens it" : "")}");
     }
     sealed record Asked(bool Yes);
     static string Title(JsonElement m) { string t = m.TryGetProperty("title", out var v) ? v.GetString() ?? "" : ""; return t.Length is > 0 and < 60 ? t : "A look"; }

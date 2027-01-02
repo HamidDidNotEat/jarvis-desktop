@@ -161,6 +161,8 @@ static class Autostart
 {
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "Jarvis Desktop";
     static string Line => $"\"{Environment.ProcessPath}\" --background";
+    /// <summary>When another copy of the app was set to start with Windows (the version before, in its own folder), this one takes its place. Nothing is switched on that was off.</summary>
+    public static bool Follow() { using var k = Registry.CurrentUser.OpenSubKey(Run, true); if (k?.GetValue(Name) is not string old || old.Equals(Line, StringComparison.OrdinalIgnoreCase)) return false; k.SetValue(Name, Line); return true; }
     /// <summary>Task Manager does not delete the line when the user switches an app off there. It writes an odd number next to it.</summary>
     const string Allowed = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     public static bool On

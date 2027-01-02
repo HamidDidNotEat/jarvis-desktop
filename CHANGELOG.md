@@ -1,5 +1,11 @@
 # Changes
 
+## 2.1.2 (2 January 2027)
+
+**Better**
+- The version is in the name of the package and of the folder in it.
+- A new version takes over from the old one: when it is opened, the old one ends, and autostart and the icon on the desktop open the new one.
+
 ## 2.1.1 (2 January 2027)
 
 **Better**

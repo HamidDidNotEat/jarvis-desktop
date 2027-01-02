@@ -25,16 +25,29 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same, 
 #else
         _ = port;
 #endif
-        hub.OnText = text => { switch (text) { case "show": _window.Open(); break; case var to when to.StartsWith("show ", StringComparison.Ordinal): _window.Open(); Say("page:" + to[5..]); break; case "close": _window.Close(); break; default: FromBackground(text); break; } };
+        hub.OnText = text => { switch (text) { case "show": _window.Open(); break; case var to when to.StartsWith("show ", StringComparison.Ordinal): _window.Open(); Say("page:" + to[5..]); break; case "close": if (Environment.TickCount64 - _took < 4000) break; _window.Close(); break; default: FromBackground(text); break; } };
         hub.OnTimer = _ => Measure();
         _window.Page = page; _window.Open(); Hub.Loop();
     }
 
     void StartBackground()
     {
-        if (Win32.FindWindow(Hub.Background, null) != 0) return;
+        if (Win32.FindWindow(Hub.Background, null) is not 0 and var running && !TakeOver(running)) return;
         Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--background " + same))?.Dispose();
         long start = Environment.TickCount64; for (int i = 0; i < 60 && Win32.FindWindow(Hub.Background, null) == 0; i++) Thread.Sleep(50); if (Win32.FindWindow(Hub.Background, null) == 0) Log.Error("The background part has not started within 3 seconds"); else Log.Write($"Background part started in {Environment.TickCount64 - start} ms");
+    }
+
+    /// <summary>When the other copy ended. Its last word is "close", and that is not meant for this window.</summary>
+    long _took = -10000;
+    /// <summary>Another copy of the app runs, for example the version before, in its own folder. Its background part ends, and the one of this copy takes its place. False: it is ours.</summary>
+    bool TakeOver(nint running)
+    {
+        try
+        {
+            Win32.GetWindowThreadProcessId(running, out uint pid); using var old = Process.GetProcessById((int)pid); string? exe = old.MainModule?.FileName; if (exe == null || exe.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return false;
+            Log.Write($"Another copy of the app is running ({old.MainModule!.FileVersionInfo.ProductVersion?.Split('+')[0]}): it ends, this one takes over"); Hub.Tell(Hub.Background, "quit"); if (!old.WaitForExit(20000)) { Log.Warn("The other copy has not ended"); return false; } _took = Environment.TickCount64; return true;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { Log.Quiet(e); return false; }
     }
 
     /// <summary>The state goes to the page. While the question "Keep this look?" is open, the window is only as big as the question, so that the new desktop can be seen.</summary>
