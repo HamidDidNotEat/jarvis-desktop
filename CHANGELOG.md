@@ -1,5 +1,28 @@
 # Changes
 
+## 2.1.0 (2 January 2027)
+
+**New**
+- All screens look at one and the same ground: pull on one, and the windows glide over to the other. Or each screen on its own, as before.
+- Interaction range: click, scroll and type in a window while it is shown small, down to 75, 50 or 25 percent of its size.
+- Bar and dock make room: they leave when a window needs the place, and come back when the mouse stays at the edge for a moment. Or they are always there, or only at the edge.
+- A maximized window gets the whole screen.
+- Page "Screens": which screens have a bar and a dock, and when they hide.
+- Page "Apps in the dock": add programs, take them out, change their order. Also with a right click in the dock or in the launcher, and by pulling an icon.
+- Info boxes: stay on something with the mouse, and it is explained.
+- A picture of any part of the screens, also across two of them: `Ctrl+Alt+PrintScreen`.
+- `Ctrl+Alt+F9` puts your own Windows back at once, `Ctrl+Alt+F11` opens the app. An icon on the desktop and in the Start menu.
+- The desktop icons can move along with the ground. The dots of the ground can be switched on and off (off at first).
+
+**Better**
+- The Windows taskbar is completely hidden while our own bar or dock is there. It no longer comes up at the lower edge.
+- A new window only moves those on its own screen.
+- Without a graphics card (virtual machine, remote session) much less is drawn.
+
+**Fixed**
+- Windows took the endless desktop for a full-screen program: the hotkey for all windows did nothing then, and notifications were held back.
+- In a look with square corners, the window of the app still drew round ones.
+
 ## 2.0.0 (1 January 2027)
 
 **New**

@@ -4,12 +4,16 @@ Start       Double-click JarvisDesktop.exe. Choose a look, click "Use this look"
             You have 15 seconds to say "Keep it". Without an answer, your old look comes back.
 
 Desktop     Your windows lie on a ground without edges. Drag the empty desktop to move around, turn the wheel on it
-            to look from further away, click a window to go there. New windows never cover the others.
+            to look from further away. You can click and type in small windows too. To go to one, click its title bar.
+            New windows never cover the others. All screens show the same ground (page "Screens" changes that).
             Switch it off: page "Endless desktop".
 
 Keys        Alt+Space                 find and start programs   (> run   / files   : emoji)
             Ctrl+Alt+J                all windows at once (or double-click the empty desktop), Esc = back
             Ctrl+Alt+Win+arrow        fly to the next window
+            Ctrl+Alt+PrintScreen      a picture of any part of the screens, also across both
+            Ctrl+Alt+F9               MY OWN WINDOWS BACK, AT ONCE, when something goes wrong
+            Ctrl+Alt+F11              open this app (also: the icon on the desktop)
             You can change them on the page "This app".
 
 Animated    Page "Wallpaper", "Animated": opens your Wallpaper Engine, or its page on Steam. The colors follow what you choose.
@@ -21,11 +25,15 @@ Problems    Something looks wrong? Press Ctrl+Alt+F10 at that moment (or right c
 Go back     In the app: page "Go back". Or right-click the icon next to the clock.
             If the app does not work any more: double-click "Put everything back.cmd".
 
-Windows     The Windows taskbar only hides itself. Press the Windows key, or the small arrow on the bar, and it is there.
+Bar, dock   They leave when a window needs the place. Hold the mouse at the upper or lower edge for a moment to call them.
+            Page "Screens": always there, makes room, or only at the edge, and on which screens.
+            Page "Apps in the dock": which programs stand there. Or right-click an icon.
+
+Windows     The Windows taskbar is only hidden. The small arrow on the bar shows it, for its small icons.
 
 Remove it   Page "This app", "Put everything back". Then close the app and delete this folder.
             Its own data is in  %LOCALAPPDATA%\Jarvis Desktop
 
 ONLY IN THE VIRTUAL MACHINE
 "Test everything (VM only).cmd" tries all looks by itself, takes pictures, puts everything back and compares
-every value. It takes about one minute. Then the report is in the clipboard: paste it into the chat with Claude.
+every value. It takes about two minutes, and the mouse moves by itself. Then the report is in the clipboard: paste it into the chat with Claude.

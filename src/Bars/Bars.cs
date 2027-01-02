@@ -174,7 +174,7 @@ public sealed class Bars : IDisposable
         nint front = GetForegroundWindow(); if (_o.Only is { } only) { GetWindowThreadProcessId(front, out uint pid); if (!only(pid)) front = 0; } nint home = front == 0 ? 0 : MonitorFromWindow(front, 0); var windows = WindowList.Read(_o.Only); Follow(front);
         GetCursorPos(out var mouse); if (Hand is { } hand) mouse = hand; bool low = _style.Dock == "float", shown = _canvas || _present; foreach (var s in _stages)
         {
-            var mine = windows.Where(w => !w.Minimized && w.Place.Meets(s.Screen)).ToList(); var top = mine.Find(w => w.Monitor == s.Monitor); s.Full = home == s.Monitor && FullScreen(s, front) || top != null && FullScreen(s, top.Handle); bool grows = !s.Full && !_o.Hidden && top != null && Grow(s, top);
+            var mine = windows.Where(w => !w.Minimized && w.Place.Meets(s.Screen)).ToList(); var top = mine.Find(w => w.Monitor == s.Monitor); s.Full = home == s.Monitor && FullScreen(s, front) || top != null && FullScreen(s, top.Handle); bool grows = !s.Full && !_o.Hidden && !_canvas && top != null && Grow(s, top);
             bool Covered(RECT p) => grows || mine.Exists(w => w.Place.Left < p.Right - 3 && w.Place.Right > p.Left + 3 && w.Place.Top < p.Bottom - 3 && w.Place.Bottom > p.Top + 3); bool Stays(string how, RECT p) => how switch { "always" => true, "edge" => _present, _ => shown || !Covered(p) };
             if (s.Bar is { } bar)
             {

@@ -77,7 +77,7 @@ sealed unsafe class Reach : IDisposable
     /// <summary>A press at the upper edge was held back. True: it was meant for the window, and it gets it now.</summary>
     public bool Press(int x, int y)
     {
-        if (_grip is not { } g || !Uses(g, x, y)) { Free(); return false; } (g.SureX, g.SureY, g.Down, g.Clicked) = (x, y, true, true); var i = stackalloc INPUT[2]; i[0] = new() { Flags = 2, Extra = Mark }; i[1] = new() { Flags = 4, Extra = Mark }; bool up = GetAsyncKeyState(1) >= 0; SendInput(up ? 2u : 1u, i, sizeof(INPUT)); if (up) g.Down = false; return true;
+        if (_grip is not { } g || !Uses(g, x, y)) { Free(); return false; } (g.SureX, g.SureY, g.Down, g.Clicked) = (x, y, true, true); if (_hidden) return true; var i = stackalloc INPUT[2]; i[0] = new() { Flags = 2, Extra = Mark }; i[1] = new() { Flags = 4, Extra = Mark }; bool up = GetAsyncKeyState(1) >= 0; SendInput(up ? 2u : 1u, i, sizeof(INPUT)); if (up) g.Down = false; return true;
     }
 
     // ---- on the thread of the mouse: never wait for anybody here

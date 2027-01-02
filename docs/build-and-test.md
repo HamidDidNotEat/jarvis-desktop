@@ -23,6 +23,7 @@ For developers. How the parts work together is in [how it works](how-it-works.md
 - Whole app with "real" changes in a pretend Windows: debug build, variable `JARVIS_PRETEND=<folder>`, `--window --data <folder> --test-port 9444`, then talk to the page through that port
 - Corners and title colors: debug build, `--paint-test <folder> <canvas-demo.exe>`
 - Canvas: `canvas-demo --self-test` (math), `--hidden` (50 times, leftovers), `--picture <folder>`, `--real` (numbers with the real windows)
+- One ground for all screens, small windows in use, desktop icons, pictures of the screens: `canvas-demo --shared`. All choices of the pages in the whole app: `node ui\tests\wishes.mjs <JarvisDesktop.exe> <folder>`. With the real mouse (only when nobody uses the PC): `canvas-demo --real-use`
 - Endless desktop: `canvas-demo --ground` (real windows of other programs, cloaked), `--scene <wallpaper> --shots <folder>` (pictures), `node ui\tests\ground.mjs <JarvisDesktop.exe> <folder> <canvas-demo.exe>` (in the whole app, with a crash)
 - Bar, dock, launcher: `bars-demo --behave <canvas-demo.exe>`, `--launcher <folder> --type "fire"`, `--starts`, `--cycle` (memory), `--picture <folder> --look "island float" --wall <file.bmp>`
 - Whole app with a pretend Windows (debug build, nobody sees it): `node ui\tests\engine.mjs <JarvisDesktop.exe> <folder>` (pretend Wallpaper Engine), `node ui\tests\report.mjs <JarvisDesktop.exe> <folder>` (breaks things on purpose, checks that the report names every cause)

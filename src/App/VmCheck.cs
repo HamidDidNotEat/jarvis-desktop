@@ -100,7 +100,7 @@ static class VmCheck
             Hand.Front(own[0].Handle); await Task.Delay(1600); var front = WindowList.Read().Find(w => w.Handle == own[0].Handle); Check("a window that comes to the front comes into view", front != null && front.Place.Left >= s.Left - 2 && front.Place.Right <= s.Right + 2, At(own[0].Handle)); Shot("1-ground-window-in-front");
             if (Hand.Empty() is { } g) { await Hand.Right(g); string menus = string.Join(", ", ScreenNowMenus()); Check("a right click opens the menu of the desktop", menus.Length > 0, menus.Length > 0 ? null : "no menu"); Shot("1-ground-menu"); await Hand.Escape(); }
             var icon = IconPlaces.Cells().FirstOrDefault(c => Hand.Under(new() { X = (c.Left + c.Right) / 2, Y = c.Top + 24 }) is "SysListView32" or "JarvisDesktop.Ground"); if (icon != default) { Hand.Move((icon.Left + icon.Right) / 2, icon.Top + 24); await Task.Delay(700); string under = Hand.Under(new() { X = (icon.Left + icon.Right) / 2, Y = icon.Top + 24 }); Check("a desktop icon can still be clicked", under == "SysListView32", "there is " + under); } else Say("        no desktop icon is free to try");
-            await Use(own[0]); await Both(s);
+            await Use(own[0]); await Both(s); await Along(s);
         }
         catch (Exception oops) { Log.Error("Check: the endless desktop", oops); Check("the endless desktop", false, oops.Message); }
         finally { foreach (var p in mine) { try { p.Kill(); } catch (InvalidOperationException) { } } await Task.Delay(900); }
@@ -112,6 +112,12 @@ static class VmCheck
         if (Hand.Empty() is not { } e) { Say("        no empty place: a small window could not be used"); return; } await Hand.Wheel(e, -2); Native.DwmGetWindowRect(w.Handle, 9, out _, 16); Shot("1-ground-used-small"); Hand.Move(e.X - 30, e.Y - 10); await Task.Delay(120);
         for (int n = 0; n < 40; n++) { int x = e.X - 60 * (n + 1), y = e.Y - 40 * (n % 9); Hand.Move(x, y); await Task.Delay(60); if (!Hand.Under(new() { X = x, Y = y }).EndsWith("CheckWindow", StringComparison.Ordinal)) continue; Hand.Move(x - 6, y - 4); await Task.Delay(200); Native.GetWindowRect(Hand.At(x - 6, y - 4), out var r); await Hand.Click(x - 6, y - 4); Hand.Type('j'); await Task.Delay(400); string all = string.Join(" | ", Enumerable.Range(1, 3).Select(i => i + ": " + Heard(i)).Where(t => t.Length > 3)); Check("a small window can be used: click and key arrive", all.Contains("click") && all.Contains("key J"), $"clicked at {x - 6},{y - 4}, the real window stood at {r.Left},{r.Top}, heard {(all.Length > 0 ? all : "nothing")}"); Shot("1-ground-used-click"); goto done; }
         Check("a small window can be used", false, "the mouse never reached one"); done: if (Hand.Empty() is { } f) { await Hand.Wheel(f, 6); await Task.Delay(700); }
+    }
+    /// <summary>The desktop icons move with the ground when that is switched on, and are at home again afterwards.</summary>
+    static async Task Along(Native.RECT main)
+    {
+        var a = IconPlaces.Cells(); if (a.Count == 0) { Say("        no desktop icons: moving them could not be tried"); return; } Hub.Tell(Hub.Background, "{\"cmd\":\"switch\",\"name\":\"icons\",\"on\":true}"); await Task.Delay(1500); if (Hand.Empty() is not { } e) return; Hand.Move(e.X, e.Y); await Task.Delay(1200); int dx = e.X > main.Left + main.Width / 2 ? -500 : 500; await Hand.Drag(e, dx, 120, () => Shot("1-icons-moving")); var b = IconPlaces.Cells(); Shot("1-icons-moved");
+        Check("the desktop icons move along", b.Count == a.Count && b[0].Left - a[0].Left == dx && b[0].Top - a[0].Top == 120, $"{a[0].Left},{a[0].Top} -> {(b.Count > 0 ? $"{b[0].Left},{b[0].Top}" : "gone")}, pulled by {dx},120"); Hub.Tell(Hub.Background, "{\"cmd\":\"switch\",\"name\":\"icons\",\"on\":false}"); await Task.Delay(1500); var c = IconPlaces.Cells(); Check("switched off, they are at home", c.Count == a.Count && c[0] == a[0], c.Count > 0 ? $"{c[0].Left},{c[0].Top}" : "gone"); if (Hand.Empty() is { } f) await Hand.Drag(f, -dx, -120);
     }
     /// <summary>With two screens: one pull moves the windows of both.</summary>
     static async Task Both(Native.RECT main)

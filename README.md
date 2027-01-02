@@ -9,9 +9,9 @@ One light app that gives Windows 11 the look and feel of a Linux desktop. It has
 ## What it does
 
 - **Looks.** Four ready looks, one of them like the Monolith shell in three colors, and always your own Windows. You can change every part and save your own looks.
-- **Bar and dock.** Clock, workspaces, music, sound, network and power in the bar. Your pinned programs in the dock. Drawn by the app itself, with glass over your wallpaper.
+- **Bar and dock.** Clock, workspaces, music, sound, network and power in the bar. Your programs in the dock. They leave when a window needs the place, and come back when the mouse is at the edge. Drawn by the app itself, with glass over your wallpaper.
 - **Launcher** (`Alt+Space`). Finds programs, Windows settings, recent files and emoji.
-- **A desktop without edges.** Your windows lie side by side on an endless ground, and the screen shows a part of it. Drag the empty desktop to move around, turn the wheel on it to look from further away, click a window to go there. A new window never covers the others: they make room. The windows stay real windows, the wallpaper, the bar and the dock stand still, and every screen has its own view.
+- **A desktop without edges.** Your windows lie side by side on an endless ground, and the screen shows a part of it. Drag the empty desktop to move around, turn the wheel on it to look from further away, click a window to go there. A new window never covers the others: they make room. You can even click and type in a window while it is small. The windows stay real windows, the wallpaper stands still, and all screens look at the same ground.
 - **All windows** (`Ctrl+Alt+J`, or a double click on the empty desktop). Everything that is open, as live pictures.
 - **Wallpapers.** Six painted ones, your own pictures, or animated ones from Wallpaper Engine if you have it. The colors follow the picture.
 - **Performance.** Shows what every part really costs on your PC, measured, not guessed.

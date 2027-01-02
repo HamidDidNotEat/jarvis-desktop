@@ -12,7 +12,7 @@ sealed class Edge(Action<bool> touched) : Sheet(0, 1)
     protected override void Paint(Paper p) => p.Fill(Box.At(0, 0, p.Width, p.Height), 0, 0x02000000);
     protected override void MouseAt(int x, int y) => touched(true); protected override void MouseLeft() => touched(false);
     protected override void Pressed(bool down) { if (down) Pass(2); }
-    protected override void Clicked(int button, int x, int y) { if (button == 1) { Pass(8); mouse_event(0x10, 0, 0, 0, 0); } }
+    protected override void Clicked(int button, int x, int y) { if (button == 1 && !Hidden) { Pass(8); mouse_event(0x10, 0, 0, 0, 0); } }
     void Pass(uint press) { if (Hidden) return; _passing = true; touched(false); ShowWindow(Hwnd, 0); mouse_event(press, 0, 0, 0, 0); }
     /// <summary>It was out of the way for a click, and the click is over.</summary>
     public void Back() { if (!_passing || GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return; _passing = false; if (Wanted) ShowWindow(Hwnd, 4); } public bool Passing => _passing;

@@ -306,7 +306,7 @@ public sealed class CanvasView : IDisposable
     /// <summary>Windows that were closed, opened or renamed while the view is open.</summary>
     void Refresh()
     {
-        if (_down != null || _running || _reach is { Busy: true } || _open.Exists(s => s.Goal != null || _returning.Contains(s))) return; if (_reach?.Spot is { } used && FillsScreen(used.Key.Handle)) { CloseNow(); return; } Fan(); _world.Read(_live); if (!_live) Calm(); bool changed = false; foreach (var s in _open) changed |= s.Sync(); if (changed) { _reach?.Free(); Run(); }
+        if (_down != null || _running || _reach is { Busy: true } || _open.Exists(s => s.Goal != null || _returning.Contains(s))) return; if (_reach?.Spot is { } used && FillsScreen(used.Key.Handle)) { CloseNow(); return; } Fan(); _world.Read(_live); if (!_live) Calm(); bool changed = false; foreach (var s in _open) { changed |= s.Sync(); s.Draw(); } if (changed) { _reach?.Free(); Run(); }
     }
     /// <summary>From further away all windows shall stay alive. A browser stops drawing when its window is off the screen or fully covered. So, unseen below the cover, all real windows stand like a fan: of each one a little can be seen.</summary>
     void Breathe() { KillTimer(_watch, BreatheTimer); if (!_live || _running) return; foreach (var s in _open) if (_wide.Contains(s) && s.Goal == null && !_returning.Contains(s) && s.Ground.Fan(_fanRight = false, _reach?.Spot) is > 0 and var n) Log.Write($"Ground: {n} windows below the cover, so that their pictures stay live"); Fan(); }
@@ -369,7 +369,7 @@ public sealed class CanvasView : IDisposable
     {
         KillTimer(_watch, FollowTimer); nint h = _wanted; if (!_live || h == 0 || !_o.Hidden && h != GetForegroundWindow() || FillsScreen(h)) return;
         if (_down != null || !_o.Hidden && (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0)) { SetTimer(_watch, FollowTimer, 60, 0); return; }                 // first the click has to end, or the window would run away under the mouse
-        if (_reach?.Holds(h) == true) { _wanted = 0; return; } _wanted = 0; _world.Read(true); if (_world.Find(h) is not { } f) return; if (f.Spot.Fresh) { if (!_arriving.ContainsKey(h)) Expect(h); return; }
+        if (_reach?.Holds(h) == true) { _wanted = 0; foreach (var c in _open) if (c.Items.Find(i => i.Window.Handle == h) is { } used) { c.ToTop(used); c.Draw(); } return; } _wanted = 0; _world.Read(true); if (_world.Find(h) is not { } f) return; if (f.Spot.Fresh) { if (!_arriving.ContainsKey(h)) Expect(h); return; }
         if (Of(f.Ground) is { } s) { if (s.Goal?.Window.Handle != h && s.Items.Find(i => i.Spot == f.Spot) is { } i) Go(s, i); return; } double seen = f.Ground.Seen(f.Spot); if (seen >= .85) return;
         var to = f.Ground.Show(f.Spot, seen < .3); if (to.X == f.Ground.X && to.Y == f.Ground.Y) return; Log.Write($"Ground: the window in front ({Reports.ScreenNow.ProgramOf(f.Spot.Key.ProcessId)}) is {seen:0%} in view, gliding there"); Glide(f.Ground, to.X, to.Y, 0);
     }
@@ -457,6 +457,7 @@ public sealed class CanvasView : IDisposable
             case 0x200: Moved(s.Ground, x, y); return 0;
             case 0x2A3: if (_down == null && s.Hover != null) { s.Hover = null; Run(); } return 0;
             case 0x203 when s.At(x, y) == null && _wide.Contains(s): var at = s.Camera.ToCanvas(x, y); Mark(); s.Goal = null; _returning.Add(s); if (_live) s.Camera.FlyTo(at.X - x + s.Area.Width / 2.0, at.Y - y + s.Area.Height / 2.0, 1, Flight, .6); else Return(s); foreach (var o in _open) if (o != s) Return(o); Run(); return 0;   // this place, at real size
+            case 0x201 or 0x203 when s.At(x, y) is { } small && Into(s, small, x, y): return 0;
             case 0x201 or 0x203 or 0x207 when m != 0x207 || s.At(x, y) == null: Mark(); s.Camera.Hold(); s.Goal = null; _returning.Remove(s); Hold(s.Ground, s.Hwnd, _wide.Contains(s) ? s.At(x, y) : null, null, x, y, m == 0x207); return 0;
             case 0x202: Released(x, y); return 0;
             case 0x208: if (_down is { Middle: true }) Released(x, y); else if (_wide.Contains(s) && s.At(x, y) is { } gone) PostMessage(gone.Window.Handle, 0x10, 0, 0); return 0;   // middle click: ask the program to close this window
@@ -490,6 +491,9 @@ public sealed class CanvasView : IDisposable
         double z = s.Camera.Zoom; if (!_live || _running || _picking || !_armed || z < _o.Range - .001 || z > .9995 || i.Window.Minimized || i.Spot.Stuck || i.Gliding || s.Goal != null || s.Above != 0 || _returning.Contains(s) || Filling(s) || s.Ground.Parts.Exists(p => p.Scale != s.Scale)) return false;
         if (_slow.TryGetValue(i.Window.Handle, out long until) && _clock.ElapsedMilliseconds < until) return false; bool first = _reach == null; _reach ??= new(_watch, _o.Hidden); long began = _clock.ElapsedMilliseconds; bool taken = _reach.Take(s, i, x + s.Area.Left, y + s.Area.Top); if (_clock.ElapsedMilliseconds - began > 45) _slow[i.Window.Handle] = _clock.ElapsedMilliseconds + 3000; if (!taken) return false; _mixed = true; if (s.Hover != null) { s.Hover = null; s.Draw(); } s.HideLabel(); Fan(); if (first) Log.Write($"Ground: {Reports.ScreenNow.ProgramOf(i.Window.ProcessId)} can be used at {z:0%}"); return true;
     }
+
+    /// <summary>A click right after a flight, before the mouse has moved: it is meant for the window below it too.</summary>
+    bool Into(Cover s, Item i, int x, int y) { if (_armed) return false; _armed = true; return Use(s, i, x, y) && _reach!.Press(x + s.Area.Left, y + s.Area.Top); }
 
     void Released(int x, int y)
     {
