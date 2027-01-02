@@ -11,8 +11,9 @@ namespace JarvisDesktop.Canvas;
 sealed class IconLayer : IDisposable
 {
     [DllImport("user32.dll")] static extern bool PrintWindow(nint h, nint dc, uint how); [DllImport("gdi32.dll")] static extern bool SetViewportOrgEx(nint dc, int x, int y, nint old);
-    public sealed record Shot(int[] Pixels, RECT Part, List<RECT> Cells);
-    readonly bool _hidden; nint _window, _thumb; RECT _part; List<RECT> _cells = []; double _x, _y; bool _away;
+    /// <summary>All icons close together in one small picture, in rows of Across. Cells = where each one belongs on the layer.</summary>
+    public sealed record Shot(int[] Pixels, int W, int H, int Across, List<RECT> Cells) { public int Width => Across * W; public int Height => (Cells.Count + Across - 1) / Across * H; }
+    readonly bool _hidden; nint _window; readonly List<nint> _thumbs = []; Shot? _shot; List<RECT> _cells = []; double _x, _y; bool _away;
     public IconLayer(Ground g, bool hidden) { _hidden = hidden; (_x, _y) = (g.X, g.Y); }
 
     public static (nint View, nint List) Find()
@@ -28,28 +29,36 @@ sealed class IconLayer : IDisposable
     public static Shot? Take(List<RECT> cells)
     {
         var (_, list) = Find(); if (list == 0 || cells.Count == 0 || !GetWindowRect(list, out var at)) return null; List<RECT> own = [.. cells.Select(c => new RECT { Left = c.Left - at.Left, Top = c.Top - at.Top, Right = c.Right - at.Left, Bottom = c.Bottom - at.Top })];
-        var p = new RECT { Left = Math.Max(0, own.Min(c => c.Left) - 8), Top = Math.Max(0, own.Min(c => c.Top) - 8), Right = Math.Min(at.Width, own.Max(c => c.Right) + 8), Bottom = Math.Min(at.Height, own.Max(c => c.Bottom) + 24) }; int w = p.Width, h = p.Height; if (w < 8 || h < 8) return null;
-        var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), w); BitConverter.TryWriteBytes(head.AsSpan(8), -h); head[12] = 1; head[14] = 32; nint dc = CreateCompatibleDC(0), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map);
-        try { if (map == 0) return null; SetViewportOrgEx(dc, -p.Left, -p.Top, 0); if (!PrintWindow(list, dc, 0)) return null; var px = new int[w * h]; Marshal.Copy(bits, px, 0, px.Length); return Array.Exists(px, c => (uint)c >> 24 is > 0 and < 255 || c == 0) ? new(px, p, own) : null; }      // without any transparency it would cover the wallpaper
+        int w = own.Max(c => c.Width), h = own.Max(c => c.Height) + 6, left = Math.Max(0, own.Min(c => c.Left)), top = Math.Max(0, own.Min(c => c.Top)), all = Math.Min(at.Width, own.Max(c => c.Right)) - left, tall = Math.Min(at.Height, own.Max(c => c.Bottom) + 6) - top; if (all < 8 || tall < 8 || w > 600 || h > 600) return null;
+        var head = new byte[40]; BitConverter.TryWriteBytes(head.AsSpan(0), 40); BitConverter.TryWriteBytes(head.AsSpan(4), all); BitConverter.TryWriteBytes(head.AsSpan(8), -tall); head[12] = 1; head[14] = 32; nint dc = CreateCompatibleDC(0), map = CreateDIBSection(dc, head, 0, out nint bits, 0, 0), old = SelectObject(dc, map);
+        try
+        {
+            if (map == 0) return null; SetViewportOrgEx(dc, -left, -top, 0); if (!PrintWindow(list, dc, 0)) return null; var s = new Shot(new int[0], w, h, (int)Math.Ceiling(Math.Sqrt(own.Count)), own); var px = new int[s.Width * s.Height];
+            for (int n = 0; n < own.Count; n++) for (int y = 0; y < h; y++) { int row = own[n].Top - top + y, from = Math.Max(0, own[n].Left - left), skip = from - (own[n].Left - left), count = Math.Min(w - skip, all - from); if (row >= 0 && row < tall && count > 0) Marshal.Copy(bits + (row * all + from) * 4, px, (n / s.Across * h + y) * s.Width + n % s.Across * w + skip, count); }
+            return Array.Exists(px, c => c == 0 || (uint)c >> 24 is > 0 and < 255) ? s with { Pixels = px } : null;                                // without any transparency it would cover the wallpaper
+        }
         finally { SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); }
     }
     public void Use(Shot? s)
     {
-        if (_thumb != 0) return; if (_window != 0) { DestroyWindow(_window); _window = 0; } if (s == null) { _cells = []; return; } (_part, _cells) = (s.Part, s.Cells); const int e = Plates.Edge; int w = _part.Width, h = _part.Height;
+        if (_thumbs.Count > 0) return; if (_window != 0) { DestroyWindow(_window); _window = 0; } if (s == null) { _cells = []; return; } _shot = s with { Pixels = [] }; _cells = s.Cells; const int e = Plates.Edge; int w = s.Width, h = s.Height;
         _window = Paint(PictureWindow(Plates.SoftClass(), w + 2 * e, h + 2 * e), w + 2 * e, h + 2 * e, bits => { for (int y = 0; y < h; y++) Marshal.Copy(s.Pixels, y * w, bits + ((y + e) * (w + 2 * e) + e) * 4, w); });
     }
 
     /// <summary>The picture takes the place of the real icons, below all windows.</summary>
     public bool Connect(nint cover)
     {
-        if (_window == 0 || _thumb != 0 || DwmRegisterThumbnail(cover, _window, out _thumb) != 0) return false; if (!_hidden && Find().View is not 0 and var v) { _away = true; ShowWindowAsync(v, 0); } return true;
+        if (_window == 0 || _thumbs.Count > 0) return false; foreach (var _ in _cells) { if (DwmRegisterThumbnail(cover, _window, out nint t) != 0) { Disconnect(); return false; } _thumbs.Add(t); } if (!_hidden && Find().View is not 0 and var v) { _away = true; ShowWindowAsync(v, 0); } return true;
     }
-    public void Disconnect() { if (_thumb != 0) DwmUnregisterThumbnail(_thumb); _thumb = 0; }
-    (double X, double Y) Place(Ground g) { int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77); return (vx - g.Area.Left + _part.Left + _x, vy - g.Area.Top + _part.Top + _y); }
+    public void Disconnect() { foreach (nint t in _thumbs) DwmUnregisterThumbnail(t); _thumbs.Clear(); }
     public void Draw(Camera c, Ground g)
     {
-        var (px, py) = Place(g); var (x, y) = c.ToScreen(px, py); const int e = Plates.Edge;
-        var p = new ThumbnailProperties { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = 1, Source = new() { Left = e, Top = e, Right = e + _part.Width, Bottom = e + _part.Height }, Destination = new() { Left = (int)Math.Round(x), Top = (int)Math.Round(y), Right = (int)Math.Round(x) + (int)Math.Round(_part.Width * c.Zoom), Bottom = (int)Math.Round(y) + (int)Math.Round(_part.Height * c.Zoom) } }; DwmUpdateThumbnailProperties(_thumb, ref p);
+        if (_shot is not { } s) return; double vx = GetSystemMetrics(76) - g.Area.Left + _x, vy = GetSystemMetrics(77) - g.Area.Top + _y, z = c.Zoom; const int e = Plates.Edge;
+        for (int n = 0; n < _thumbs.Count; n++)
+        {
+            var (x, y) = c.ToScreen(vx + _cells[n].Left, vy + _cells[n].Top); int l = (int)Math.Round(x), t = (int)Math.Round(y), sx = e + n % s.Across * s.W, sy = e + n / s.Across * s.H, w = (int)Math.Round(s.W * z), h = (int)Math.Round(s.H * z);
+            var p = new ThumbnailProperties { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = l + w > 0 && t + h > 0 && l < g.Area.Width && t < g.Area.Height ? 1 : 0, Source = new() { Left = sx, Top = sy, Right = sx + s.W, Bottom = sy + s.H }, Destination = new() { Left = l, Top = t, Right = l + w, Bottom = t + h } }; DwmUpdateThumbnailProperties(_thumbs[n], ref p);
+        }
     }
 
     /// <summary>The view rests: the real icons stand where their picture is.</summary>

@@ -210,7 +210,7 @@ public sealed class CanvasView : IDisposable
             double Ms() => Stopwatch.GetElapsedTime(start).TotalMilliseconds; Look(); double read = Ms(); _plates ??= new(_o.AccentBgr); _plates.Ground(_o.GroundBgr); byte dim = Dim(); double plates = Ms(); var s = new Cover(CoverClass, g, _plates, dim, _live, above, _o.Behind, _o.Dots, _o.Simple, _o.GroundBgr, _icons != null && g == Main ? _icons : null) { Room = _o.Room }; double made = Ms(); _open.Add(s); prepare?.Invoke(s); s.Draw(); ShowWindow(s.Hwnd, 4); double drawn = Ms();
             if (above != 0) Log.Ok(SetWindowPos(s.Hwnd, above, 0, 0, 0, 0, 0x13), "View: place canvas below the new window"); else if (_live && !Filling(s)) s.High(); else { Log.Ok(SetWindowPos(s.Hwnd, -1, 0, 0, 0, 0, 0x13), "View: place canvas above normal windows"); Log.Ok(SetWindowPos(s.Hwnd, -2, 0, 0, 0, 0, 0x13), "View: place canvas below top bars"); }   // above all normal windows, below bars that are always on top
             if (_live) foreach (var p in g.Parts) if (Filling(g, p) is { } video) SetWindowPos(video.Key.Handle, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200 | 0x4000);             // a video on another screen stays above the cover
-            double placed = Ms(); DwmFlush(); DwmFlush(); if (!_o.Hidden) Flag(s.Hwnd, 13, false);                                                                     // everything is drawn: now show it, without a flicker
+            double placed = Ms(); DwmFlush(); if (!_o.Simple) DwmFlush(); if (!_o.Hidden) Flag(s.Hwnd, 13, false);                                                                     // everything is drawn: now show it, without a flicker
             if (!_live) { foreach (var i in s.Items) Log.Write($"View: window {Reports.ScreenNow.ProgramOf(i.Window.ProcessId)}, class {ClassOf(i.Window.Handle)}, {i.Window.Place.Width}x{i.Window.Place.Height}, screen {g.Area.Left},{g.Area.Top} {g.Area.Width}x{g.Area.Height}, minimized {i.Window.Minimized}"); Wide(s); }
             Log.Write($"View: screen {g.Area.Left},{g.Area.Top} covered, {s.Items.Count} windows, first picture in {Ms():0.0} ms (windows read {read:0.0}, plates {plates:0.0}, made {made:0.0}, drawn {drawn:0.0}, placed {placed:0.0}){(above != 0 ? ", below a new window" : "")}"); return s;
         }
@@ -271,7 +271,7 @@ public sealed class CanvasView : IDisposable
             if (_mixed) Restack(s); var list = Settle(g); moved = list.Count; if (_icons != null && g == Main) Holes(_icons.Rest(g)); if (goal != 0) Front(goal); waited = World.Arrived(list); if (goal == 0) Focus(g, GetForegroundWindow() == s.Hwnd);
         }
         else Front(goal != 0 ? goal : _previous);
-        for (int i = 0; i < 3; i++) DwmFlush(); Remove(s); s.Dispose(); if (_live) Log.Write($"Ground: rests at {g.X:0},{g.Y:0} on screen {g.Area.Left},{g.Area.Top}, {moved} windows moved, waited {waited:0.0} ms, {g.Peeks.Count} at the edge{(goal != 0 ? ", with a window chosen" : "")}"); if (!IsOpen) Done();
+        for (int i = _o.Simple ? 1 : 0; i < 3; i++) DwmFlush(); Remove(s); s.Dispose(); if (_live) Log.Write($"Ground: rests at {g.X:0},{g.Y:0} on screen {g.Area.Left},{g.Area.Top}, {moved} windows moved, waited {waited:0.0} ms, {g.Peeks.Count} at the edge{(goal != 0 ? ", with a window chosen" : "")}"); if (!IsOpen) Done();
     }
     void Front(nint h) { if (!_o.Hidden && IsWindow(h) && !IsIconic(h)) SetForegroundWindow(h); }
     /// <summary>The window with the keyboard must be one that can be seen. If the view has left it behind, another one gets it.</summary>
@@ -484,10 +484,11 @@ public sealed class CanvasView : IDisposable
     }
 
     /// <summary>The mouse is over a window that is not too small: from now on it belongs to this window. Not right after a flight, when the mouse has not moved yet, or turning the wheel would end in the first window that comes by. And not while all windows are shown to choose one.</summary>
+    readonly Dictionary<nint, long> _slow = [];                                                                                        // a program that hardly answers is not asked again with every movement of the mouse
     bool Use(Cover s, Item i, int x, int y)
     {
         double z = s.Camera.Zoom; if (!_live || _running || _picking || !_armed || z < _o.Range - .001 || z > .9995 || i.Window.Minimized || i.Spot.Stuck || i.Gliding || s.Goal != null || s.Above != 0 || _returning.Contains(s) || Filling(s) || s.Ground.Parts.Exists(p => p.Scale != s.Scale)) return false;
-        bool first = _reach == null; if (!(_reach ??= new(_watch, _o.Hidden)).Take(s, i, x + s.Area.Left, y + s.Area.Top)) return false; _mixed = true; if (s.Hover != null) { s.Hover = null; s.Draw(); } s.HideLabel(); Fan(); if (first) Log.Write($"Ground: {Reports.ScreenNow.ProgramOf(i.Window.ProcessId)} can be used at {z:0%}"); return true;
+        if (_slow.TryGetValue(i.Window.Handle, out long until) && _clock.ElapsedMilliseconds < until) return false; bool first = _reach == null; _reach ??= new(_watch, _o.Hidden); long began = _clock.ElapsedMilliseconds; bool taken = _reach.Take(s, i, x + s.Area.Left, y + s.Area.Top); if (_clock.ElapsedMilliseconds - began > 45) _slow[i.Window.Handle] = _clock.ElapsedMilliseconds + 3000; if (!taken) return false; _mixed = true; if (s.Hover != null) { s.Hover = null; s.Draw(); } s.HideLabel(); Fan(); if (first) Log.Write($"Ground: {Reports.ScreenNow.ProgramOf(i.Window.ProcessId)} can be used at {z:0%}"); return true;
     }
 
     void Released(int x, int y)
@@ -571,7 +572,7 @@ public sealed class CanvasView : IDisposable
     void Dropped() { if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return; KillTimer(_watch, DragTimer); foreach (var p in _panes) p.Gone = false; _iconsAt = 0; _over = null; }
 
     /// <summary>Only newer versions of Windows 11 keep the icons on a layer of their own.</summary>
-    public static bool IconsCanMove => IconLayer.There;
+    public static bool IconsCanMove => IconLayer.There; public static void IconsHome() => IconLayer.Home();
 
     // ---- for the bar and for tests
 
@@ -582,7 +583,7 @@ public sealed class CanvasView : IDisposable
     }
     /// <summary>For the report: where each screen looks, and how many windows wait outside.</summary>
     public string Said => !_live ? "off" : string.Join(" and ", _world.Grounds.Select(g => $"screen {g.Area.Left},{g.Area.Top} rests at {g.X:0},{g.Y:0} with {g.Present.Count} windows, {g.Present.Count(s => s.Aside)} outside, {g.Peeks.Count} at the edge"));
-    internal World World => _world; internal IReadOnlyList<Pane> Panes => _panes; internal IReadOnlyList<Cover> Covers => _open; internal Reach? Hand => _reach;
+    internal World World => _world; internal IReadOnlyList<Pane> Panes => _panes; internal IReadOnlyList<Cover> Covers => _open; internal Reach? Hand => _reach; internal IconLayer? Layer0 => _icons;
     internal void Tell(int what, nint window) => SendShell(what, window); void SendShell(int what, nint window) { if (what == 1) Expect(window); else { _wanted = window; SetTimer(_watch, FollowTimer, 30, 0); } }
 
     public void Dispose()

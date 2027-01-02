@@ -15,11 +15,11 @@ static class TestWindow
     [DllImport("gdi32.dll")] static extern nint CreateSolidBrush(uint c); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o); [DllImport("gdi32.dll")] static extern int SetBkMode(nint d, int m); [DllImport("gdi32.dll")] static extern uint SetTextColor(nint d, uint c); [DllImport("gdi32.dll")] static extern nint SelectObject(nint d, nint o);
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern nint CreateFont(int h, int w, int e, int o, int b, uint i, uint u, uint s, uint c, uint p, uint k, uint q, uint t, string f); [DllImport("kernel32.dll")] static extern nint GetModuleHandle(nint n); [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int w, ref int v, int s);
     static readonly uint[] Colors = [0x5B3A2E, 0x3E5B2E, 0x2E3E6B, 0x5B2E54, 0x4F4A2C, 0x2C4F6F, 0x3A3A3A, 0x64422A];
-    static readonly WndProc Proc = Handle; static int _number, _tick;
+    static readonly WndProc Proc = Handle; static int _number, _tick; static string? _hear;
 
     public static int Run(string[] a)
     {
-        int at = Array.IndexOf(a, "--window"); int N(int i) => int.Parse(a[at + i]); _number = N(1);
+        int at = Array.IndexOf(a, "--window"); int N(int i) => int.Parse(a[at + i]); _number = N(1); int ear = Array.IndexOf(a, "--hear"); if (ear >= 0) _hear = a[ear + 1];
         var c = new WC { Size = (uint)Marshal.SizeOf<WC>(), Style = 3, Proc = Proc, Instance = GetModuleHandle(0), Name = "JarvisDesktop.TestWindow" }; RegisterClassEx(ref c);
         var h = CreateWindowEx(0, c.Name, $"Test window {_number}", a.Contains("--full") ? 0x80000000 : 0x00CF0000, N(2), N(3), N(4), N(5), 0, 0, c.Instance, 0); if (a.Contains("--cloaked")) { int hidden = 1; DwmSetWindowAttribute(h, 13, ref hidden, 4); }
         ShowWindow(h, 4); if (a.Contains("--max")) ShowWindow(h, 3); SetTimer(h, 1, 40, 0); Console.WriteLine(h);
@@ -28,6 +28,7 @@ static class TestWindow
     }
     static nint Handle(nint h, uint m, nint w, nint l)
     {
+        if (_hear != null && m is 0x201 or 0x100 or 0x20A) try { File.AppendAllText(_hear!, m == 0x201 ? $"down {(short)(l & 0xFFFF)},{(short)(l >> 16 & 0xFFFF)}\n" : m == 0x100 ? $"key {w}\n" : "wheel\n"); } catch (IOException) { }
         if (m == 0x113) { _tick++; InvalidateRect(h, 0, false); return 0; }
         if (m == 0x14) return 1; if (m == 2) Environment.Exit(0); if (m != 15) return DefWindowProc(h, m, w, l);
         var dc = BeginPaint(h, out var p); GetClientRect(h, out var r); nint back = CreateSolidBrush(Colors[(_number - 1) % Colors.Length]), stripe = CreateSolidBrush(0x94BD9D); FillRect(dc, ref r, back);

@@ -27,7 +27,7 @@
   App.putAllBack = () => send({ cmd: 'putAllBack' });
   App.putBack = key => { if (App.changes().length <= 1) return App.putAllBack(); send({ cmd: 'putBack', values: { [key]: App.original(key) } }); };
   App.measure = () => { if (!S.measuring) send({ cmd: 'measure' }); };
-  App.canvas = () => send({ cmd: 'canvas' }); App.launcher = () => send({ cmd: 'launcher' });
+  App.canvas = () => send({ cmd: 'canvas' }); App.launcher = () => send({ cmd: 'launcher' }); App.snap = () => send({ cmd: 'snap' });
   App.plan = () => send({ cmd: 'plan', look: chosen() });
   App.saveLook = name => send({ cmd: 'saveLook', look: chosen(), name }); App.deleteLook = id => { if (S.selected === id) { S.selected = 'monolith'; S.tunes = {}; } send({ cmd: 'deleteLook', id }); };
   App.setReal = on => send({ cmd: 'real', on }); App.setSwitch = (name, on) => send({ cmd: 'switch', name, on }); App.setKey = (name, keys) => send({ cmd: 'key', name, keys }); App.sleepKeys = on => send({ cmd: 'sleepKeys', on });

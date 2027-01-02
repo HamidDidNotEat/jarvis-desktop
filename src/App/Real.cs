@@ -174,7 +174,7 @@ static class Autostart
 static class HotKeys
 {
     static readonly Dictionary<string, uint> Mods = new(StringComparer.OrdinalIgnoreCase) { ["Alt"] = 1, ["Ctrl"] = 2, ["Shift"] = 4, ["Win"] = 8 };
-    static readonly Dictionary<string, uint> Named = new(StringComparer.OrdinalIgnoreCase) { ["Space"] = 0x20, ["Tab"] = 9, ["Enter"] = 0x0D, ["Esc"] = 0x1B, ["Left"] = 0x25, ["Up"] = 0x26, ["Right"] = 0x27, ["Down"] = 0x28, ["Home"] = 0x24, ["End"] = 0x23, ["PageUp"] = 0x21, ["PageDown"] = 0x22, ["Insert"] = 0x2D, ["Delete"] = 0x2E, ["Backspace"] = 8 };
+    static readonly Dictionary<string, uint> Named = new(StringComparer.OrdinalIgnoreCase) { ["Space"] = 0x20, ["Tab"] = 9, ["Enter"] = 0x0D, ["Esc"] = 0x1B, ["Left"] = 0x25, ["Up"] = 0x26, ["Right"] = 0x27, ["Down"] = 0x28, ["Home"] = 0x24, ["End"] = 0x23, ["PageUp"] = 0x21, ["PageDown"] = 0x22, ["Insert"] = 0x2D, ["Delete"] = 0x2E, ["PrintScreen"] = 0x2C, ["Backspace"] = 8 };
     /// <summary>Null when it is no good hotkey: it needs Ctrl, Alt or Win, and one key.</summary>
     public static (uint Mods, uint Key)? Read(string text, bool arrows = false)
     {

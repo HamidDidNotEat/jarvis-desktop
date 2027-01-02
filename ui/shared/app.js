@@ -3,7 +3,7 @@
 (() => {
   const listeners = new Set(), OWN = ['accent', 'dark', 'glass', 'motion', 'wall'];   // these can go back to "as in my own Windows"
   const s = { selected: 'monolith', variant: { monolith: 'forest' }, tunes: {}, active: { id: 'mywindows', tunes: {} }, before: null, keepLeft: 0, history: [], measuring: 0, mine: [], practice: /[?&]practice=1\b/.test(location.search),
-    app: { real: false, autostart: false, icon: false, endless: true, beside: true, together: true, dots: false, icons: false, range: 50, barShow: 'room', dockShow: 'room', barOn: 'all', dockOn: 'main', openKey: 'Ctrl+Alt+F11', homeKey: 'Ctrl+Alt+F12', canvasKey: 'Ctrl+Alt+J', launcherKey: 'Alt+Space', flyKeys: 'Ctrl+Alt+Win', reportKey: 'Ctrl+Alt+F10', taken: [], version: '1.0.0', folder: '' }, changes: [], refused: [], own: { accent: '#4cc2ff', dark: true, glass: true, motion: 'soft' } };
+    app: { real: false, autostart: false, icon: false, endless: true, beside: true, together: true, dots: false, icons: false, range: 50, barShow: 'room', dockShow: 'room', barOn: 'all', dockOn: 'main', openKey: 'Ctrl+Alt+F11', homeKey: 'Ctrl+Alt+F9', snapKey: 'Ctrl+Alt+PrintScreen', canvasKey: 'Ctrl+Alt+J', launcherKey: 'Alt+Space', flyKeys: 'Ctrl+Alt+Win', reportKey: 'Ctrl+Alt+F10', taken: [], version: '1.0.0', folder: '' }, changes: [], refused: [], own: { accent: '#4cc2ff', dark: true, glass: true, motion: 'soft' } };
   let timer = 0;
   const say = why => listeners.forEach(f => f(why, s)), base = id => DATA.looks.find(l => l.id === id);
   const wallOf = id => id === 'own' ? DATA.own : id === 'engine' ? DATA.engine : DATA.walls[id] ?? DATA.own;

@@ -29,6 +29,7 @@ static class Program
         {
             long Mb() { using var p = Process.GetCurrentProcess(); return p.PrivateMemorySize64 / 1024; } long before = Mb(); var t = Stopwatch.StartNew(); var cells = JarvisDesktop.Settings.IconPlaces.Cells(); double ms = t.Elapsed.TotalMilliseconds; long after = Mb(); t.Restart(); JarvisDesktop.Settings.IconPlaces.Cells(); Console.WriteLine($"{cells.Count} icons in {ms:0} ms, again {t.Elapsed.TotalMilliseconds:0} ms, memory {before} -> {after} -> {Mb()} KB"); foreach (var c in cells) Console.Write($"{c.Left},{c.Top}-{c.Right},{c.Bottom}  "); Console.WriteLine(); return 0;
         }
+        if (Opt("real-use") is { } use) return RealUse.Run(use, Opt("browser")!, Opt("page")!, int.Parse(Opt("idle") ?? "90"));
         if (Opt("scene") is { } wall) return GroundTest.Scene(wall, Opt("shots") ?? ".");
         if (a.Contains("--ground")) return GroundTest.Run(Opt("shots")); if (a.Contains("--shared")) return GroundTest.Shared(Opt("shots"));
         if (a.Contains("--real")) return Auto.Real();

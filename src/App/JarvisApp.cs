@@ -30,8 +30,8 @@ sealed class JarvisApp : IDisposable
         _bars = new(new BarsOptions { Folder = dataFolder, Log = Log.Write, StartHelper = Helper, Apps = () => _switches.Apps, AppsChosen = l => { Set(_switches with { Apps = l }); SendApps(); }, OpenPage = p => Do("window " + p), OpenWindow = () => Do("window"), AllWindows = () => Do("canvas"), FlyTo = h => _canvas!.IsOpen && _canvas.GoTo(h), FullScreen = on => { _game = on; BindKeys(); }, Ground = m => _canvas?.Map(m), Zoom = s => _canvas?.Zoom(s), Hidden = hidden });
         _canvas = new(new CanvasOptions { Log = t => Log.Write("Canvas: " + t), Hidden = hidden, Folder = dataFolder, Only = Only, EachPicture = Frames.Step, Room = _bars.RoomOn }); _canvas.Opened += () => _bars.CanvasOpen = true; _canvas.Closed += () => _bars.CanvasOpen = false; _canvas.Landed += _bars.Again; Hub.Flights = () => _canvas.Flights + Frames.Runs; Frames.Others = () => _canvas.Flying;
         _desk = new(dataFolder, (from, to) => { if (_desk == null) return; Log.Write($"{(Practice ? "Practice" : "Change")}: {from.Id} -> {to.Id}"); Wear(to); }); _look = Looks.Of(_desk.Active);
-        hub.OnHotkey = id => { Log.Write("Hotkey: " + id switch { 1 => "all windows", 6 => "launcher", 7 => "report", 8 => "open the window", 9 => "my own Windows", _ => "fly " + (Direction)(id - 2) }); switch (id) { case 1: _canvas.Toggle(); break; case 6: _bars.Launch(); break; case 7: Report("hotkey"); break; case 8: Do("window"); break; case 9: Home(); break; default: _canvas.Fly((Direction)(id - 2)); break; } };
-        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); _canvas.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); _ownDesktop = OwnDesktop && _engine.Originals.Count == 0; if (_desk.Active.IsMyWindows && _ownDesktop) { _moving.Note(); Dress(_look); } else Wear(_desk.Active);
+        hub.OnHotkey = id => { Log.Write("Hotkey: " + id switch { 1 => "all windows", 6 => "launcher", 7 => "report", 8 => "open the window", 9 => "my own Windows", 10 => "picture of the screens", _ => "fly " + (Direction)(id - 2) }); switch (id) { case 1: _canvas.Toggle(); break; case 6: _bars.Launch(); break; case 7: Report("hotkey"); break; case 8: Do("window"); break; case 9: Home(); break; case 10: Shoot(); break; default: _canvas.Fly((Direction)(id - 2)); break; } };
+        hub.OnTimer = Tick; hub.OnTray = Tray; hub.OnExplorerBack = () => { _tray.Show(); _bars.ExplorerBack(); _canvas.ExplorerBack(); }; hub.OnText = Text; hub.OnSessionEnd = SessionEnds; _tray.Show(); BindKeys(); _ownDesktop = OwnDesktop && _engine.Originals.Count == 0; if (!hidden && OwnDesktop) { WindowsItself.ShowTaskbars(); CanvasView.IconsHome(); }            // after a crash if (_desk.Active.IsMyWindows && _ownDesktop) { _moving.Note(); Dress(_look); } else Wear(_desk.Active);
         if (_desk.Active.IsMyWindows) Own();
     }
 
@@ -81,6 +81,7 @@ sealed class JarvisApp : IDisposable
     void WindowsBack() => _changer.Ask(new(Chosen.MyWindows, true, false, false, _walls), a => { if (_changer.Busy) return; Answered(a); Dress(Looks.Of(_desk.Active)); _store.Load(_engine); Facts("changed"); });
     void Answered(Answer? a) { Log.Write(a == null ? "Helper: no answer" : $"Helper: {a.Changed} settings changed, {a.List.Count} are different from the own Windows now"); _changes = a?.List ?? _changes; _refused = a?.Refused ?? ["Windows did not answer in time"]; if (_refused.Count > 0) Log.Write("Not changed: " + string.Join(", ", _refused)); }
     /// <summary>Does any part of this look take a strip of the screen for itself?</summary>
+    void Shoot() => Snap.Begin((_look.Accent & 0xFF) << 16 | _look.Accent & 0xFF00 | _look.Accent >> 16 & 0xFF, (w, h) => { if (w > 0 && !_hidden) _tray.Say("The picture is copied", $"{w} x {h} points. Paste it with Ctrl+V."); }, _hidden);
     bool Strip(Look l) => l.Bar != "taskbar" && _switches.BarShow != "edge" || l.Dock == "side" && _switches.DockShow != "edge" || l.Dock == "float" && _switches.DockShow == "always";
     static Process? Helper(string arguments) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments) { CreateNoWindow = true });
     void Set(Switches s) { _switches = s; _store.Switches = s; }
@@ -134,10 +135,10 @@ sealed class JarvisApp : IDisposable
 
     void BindKeys()
     {
-        for (int i = 1; i <= 9; i++) UnregisterHotKey(_hub.Hwnd, i); _taken = []; if (_asleep) return; const uint once = 0x4000;
+        for (int i = 1; i <= 10; i++) UnregisterHotKey(_hub.Hwnd, i); _taken = []; if (_asleep) return; const uint once = 0x4000;
         void One(int id, string text, uint? key = null) { if (HotKeys.Read(text, key != null) is not { } k) return; if (!RegisterHotKey(_hub.Hwnd, id, k.Mods | once, key ?? k.Key) && !_taken.Contains(text)) { int code = Marshal.GetLastWin32Error(); _taken.Add(text); Log.Warn($"Hotkey {text} is taken by another program (error {code})"); } }
         One(8, _switches.OpenKey); One(9, _switches.HomeKey); One(7, _switches.ReportKey); if (_game) return;                                            // these help when something is wrong, so they never sleep
-        One(1, _switches.CanvasKey); uint[] arrows = [0x25, 0x27, 0x26, 0x28]; for (int i = 0; i < 4; i++) One(2 + i, _switches.FlyKeys, arrows[i]); if (_bars.Any) One(6, _switches.LauncherKey);   // left, right, up, down: the order of Direction
+        One(10, _switches.SnapKey); One(1, _switches.CanvasKey); uint[] arrows = [0x25, 0x27, 0x26, 0x28]; for (int i = 0; i < 4; i++) One(2 + i, _switches.FlyKeys, arrows[i]); if (_bars.Any) One(6, _switches.LauncherKey);   // left, right, up, down: the order of Direction
     }
 
     // ---- commands
@@ -191,7 +192,7 @@ sealed class JarvisApp : IDisposable
             case "engineLook": if (MovingWallpaper.There != _engineThere) Facts("facts"); LookAtEngine(); break;                                                     // the user is back in our window. Maybe it was installed in the meantime
             case "report": Report("page"); break;
             case "canvas": _canvas.Toggle(); break;
-            case "launcher": _bars.Launch(); break;
+            case "launcher": _bars.Launch(); break; case "snap": Shoot(); break;
             case "apps": SendApps(); break;
             case "setApps": var list = m.GetProperty("apps").EnumerateArray().Select(a => a.GetString() ?? "").Where(a => a.Length is > 0 and < 600).Distinct(StringComparer.OrdinalIgnoreCase).Take(60).ToList(); var known = Bars.Bars.Programs(_folder).All.Select(a => a.Target).Concat(_bars.Shown().Select(a => a.Target)).ToHashSet(StringComparer.OrdinalIgnoreCase); if (!list.TrueForAll(known.Contains)) { Log.Warn("The window named an app that is not in the list"); Tell("refused"); break; } Set(_switches with { Apps = list }); _bars.AppsAgain(); SendApps(); break;      // the page can only choose from what we have shown it
             case "ownApps": Set(_switches with { Apps = null }); _bars.AppsAgain(); SendApps(); break;
@@ -249,7 +250,7 @@ sealed class JarvisApp : IDisposable
     void Key(string name, string keys)
     {
         keys = keys.Trim(); if (keys.Length > 0 && HotKeys.Read(keys, name == "fly") == null) { Facts("badKey"); return; }
-        _switches = name switch { "canvas" => _switches with { CanvasKey = keys }, "launcher" => _switches with { LauncherKey = keys }, "fly" => _switches with { FlyKeys = keys }, "open" => _switches with { OpenKey = keys }, "home" => _switches with { HomeKey = keys }, "report" => _switches with { ReportKey = keys }, _ => _switches }; _store.Switches = _switches; _asleep = false; BindKeys(); Facts("facts");
+        _switches = name switch { "canvas" => _switches with { CanvasKey = keys }, "launcher" => _switches with { LauncherKey = keys }, "fly" => _switches with { FlyKeys = keys }, "open" => _switches with { OpenKey = keys }, "home" => _switches with { HomeKey = keys }, "report" => _switches with { ReportKey = keys }, "snap" => _switches with { SnapKey = keys }, _ => _switches }; _store.Switches = _switches; _asleep = false; BindKeys(); Facts("facts");
     }
     void Save(Chosen look, string name)
     {
@@ -280,7 +281,7 @@ sealed class JarvisApp : IDisposable
             pc = new { memoryGB = (int)Math.Round(memory.All / 1073741824.0), screens = Bars.Bars.Screens(), engine = _engineThere, engineOwn = _moving.Own, engineRuns = MovingWallpaper.Runs, terminal = Terminal.There, weak = Weak, layer = Canvas.CanvasView.IconsCanMove },
             own = new { accent = Hex(Looks.Own.Accent), dark = Looks.Own.Dark, glass = Looks.Own.Glass, motion = Looks.Own.Motion ? "soft" : "off" },
             walls = Looks.Pictures.Select(w => new { id = w.Id, name = w.Name, accent = Hex(w.Accent), on = Hex(w.On), tint = Rgb(w.Tint), ground = Hex(w.Ground), veil = w.Veil, src = Small(w) }), mine = Looks.Mine,
-            app = new { real = _switches.Real, autostart = Autostart.On, icon = Shortcut.On, endless = _switches.Endless, beside = _switches.Beside, together = _switches.Together, dots = _switches.Dots, icons = _switches.Icons, range = _switches.Range, barShow = _switches.BarShow, dockShow = _switches.DockShow, barOn = _switches.BarOn, dockOn = _switches.DockOn, openKey = _switches.OpenKey, homeKey = _switches.HomeKey, canvasKey = _switches.CanvasKey, launcherKey = _switches.LauncherKey, flyKeys = _switches.FlyKeys, reportKey = _switches.ReportKey, taken = _taken, version = typeof(JarvisApp).Assembly.GetName().Version?.ToString(3), folder = AppContext.BaseDirectory.TrimEnd('\\') }, changes = _changes, refused = _refused, id
+            app = new { real = _switches.Real, autostart = Autostart.On, icon = Shortcut.On, endless = _switches.Endless, beside = _switches.Beside, together = _switches.Together, dots = _switches.Dots, icons = _switches.Icons, range = _switches.Range, barShow = _switches.BarShow, dockShow = _switches.DockShow, barOn = _switches.BarOn, dockOn = _switches.DockOn, openKey = _switches.OpenKey, homeKey = _switches.HomeKey, snapKey = _switches.SnapKey, canvasKey = _switches.CanvasKey, launcherKey = _switches.LauncherKey, flyKeys = _switches.FlyKeys, reportKey = _switches.ReportKey, taken = _taken, version = typeof(JarvisApp).Assembly.GetName().Version?.ToString(3), folder = AppContext.BaseDirectory.TrimEnd('\\') }, changes = _changes, refused = _refused, id
         });
     }
     void Tell(string why, List<Line>? plan = null) => Send(why, null, plan);
@@ -295,6 +296,6 @@ sealed class JarvisApp : IDisposable
     {
         _ending = true; bool change = _changer.Busy || _engine.Originals.Count > 0; if (_desk.KeepLeft > 0) _desk.Revert(); Hub.Tell(Hub.Window, "close"); _canvas.Dispose(); _bars.Dispose(); _paint.Dispose(); _watch?.Dispose(); if (!(_hidden && Live.Os is WindowsItself) && _moving.Own && _moving.Touched) _moving.Tell("play"); _changer.Close();
         if (change) try { _store.Write("order.json", new Order(Practice ? Chosen.MyWindows : _desk.Active, false, false, false, _walls)); Changer.Start(_folder).Dispose(); } catch (Exception e) { Log.Error("At the end", e); }          // the Windows taskbar comes back, colors and picture of a kept look stay
-        _tray.Dispose(); for (int i = 1; i <= 9; i++) UnregisterHotKey(_hub.Hwnd, i); Self(); Log.Write("End, as it should be"); try { File.Delete(Running); } catch (IOException e) { Log.Quiet(e); }
+        _tray.Dispose(); for (int i = 1; i <= 10; i++) UnregisterHotKey(_hub.Hwnd, i); Self(); Log.Write("End, as it should be"); try { File.Delete(Running); } catch (IOException e) { Log.Quiet(e); }
     }
 }

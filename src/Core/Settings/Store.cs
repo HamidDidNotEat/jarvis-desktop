@@ -42,7 +42,7 @@ public sealed record Switches
 {
     /// <summary>False = practice: nothing in Windows is changed. The user is asked before the first real change.</summary>
     public bool Real { get; init; }
-    public string CanvasKey { get; init; } = "Ctrl+Alt+J"; public string LauncherKey { get; init; } = "Alt+Space"; public string FlyKeys { get; init; } = "Ctrl+Alt+Win"; public string ReportKey { get; init; } = "Ctrl+Alt+F10"; public string OpenKey { get; init; } = "Ctrl+Alt+F11"; public string HomeKey { get; init; } = "Ctrl+Alt+F12";
+    public string CanvasKey { get; init; } = "Ctrl+Alt+J"; public string LauncherKey { get; init; } = "Alt+Space"; public string FlyKeys { get; init; } = "Ctrl+Alt+Win"; public string ReportKey { get; init; } = "Ctrl+Alt+F10"; public string OpenKey { get; init; } = "Ctrl+Alt+F11"; public string HomeKey { get; init; } = "Ctrl+Alt+F9"; public string SnapKey { get; init; } = "Ctrl+Alt+PrintScreen";
     /// <summary>When bar and dock are there: "always", "room" (until a window needs the place) or "edge" (while the mouse is at the edge). On: "all", "main", or the numbers of the screens from left to right.</summary>
     public string BarShow { get; init; } = "room"; public string DockShow { get; init; } = "room"; public string BarOn { get; init; } = "all"; public string DockOn { get; init; } = "main";
     /// <summary>The apps in the dock, as Windows can start them. Null = still those of the Windows taskbar.</summary>
