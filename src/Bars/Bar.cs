@@ -22,7 +22,7 @@ sealed class Bar : IDisposable
         var clock = new Part { Width = () => Ink.Measure("00:00", F(21, 700)) + U(7) + MathF.Max(Ink.Measure(Day, F(11.5)), Ink.Measure(Date, F(11.5))), Tip = () => DateTime.Now.ToString("dddd d MMMM yyyy", English), Click = () => Keys.Press(Win, 'N'), Draw = (p, x, y, _) => { float w = Ink.Measure("00:00", F(21, 700)); p.Text(Time, F(21, 700), Box.At(x, y - U(16), w + 4, U(31)), Ink1); p.Text(Day, F(11.5), Box.At(x + w + U(7), y - U(14.6), U(120), U(15)), Soft); p.Text(Date, F(11.5), Box.At(x + w + U(7), y - U(.8), U(120), U(15)), Soft); } };
         var net = Icon(() => _net.Link switch { Link.Wifi => "wifi", Link.Cable => "cable", _ => "offline" }, () => _net.Link switch { Link.Wifi => "Wi-Fi", Link.Cable => "Network cable", _ => "No network" }, () => Apps.Start(_net.Link == Link.Cable ? "ms-settings:network" : "ms-availablenetworks:"));
         var volume = Number(() => !_sound.Available || _sound.Muted ? "mute" : _sound.Volume < 34 ? "quiet" : "volume", () => _sound.Volume.ToString(English), "88", () => !_sound.Available ? "No sound output" : _sound.Muted ? "Sound is off. Middle click: on" : "Sound. Wheel: louder, quieter. Middle click: off", () => Keys.Press(Ctrl, Win, 'V')); volume.Wheel = _sound.Change; volume.Middle = _sound.ToggleMute;
-        var cpu = Number(() => "cpu", () => _load?.Percent + "%", "88%", () => "Processor. Click: Task Manager", () => Apps.Start("taskmgr.exe")); var tray = Icon(() => "down", () => "Windows taskbar with its small icons", () => Keys.Press(Win, 'B'));
+        var cpu = Number(() => "cpu", () => _load?.Percent + "%", "88%", () => "Processor. Click: Task Manager", () => Apps.Start("taskmgr.exe")); var tray = Icon(() => "down", () => "The small icons of Windows", all.TrayIcons);
         _power = Icon(() => "power", () => "Lock, sleep, shut down", Power, Warm);
 
         _map = all.Map(at.Monitor); var ground = new Part { Plain = true, There = () => _map != null, Width = () => U(48), Tip = () => "Your desktop. Click: all windows. Wheel: zoom", Click = all.AllWindows, Draw = Map };
@@ -74,7 +74,6 @@ sealed class Bar : IDisposable
     public void Title(string t) { if (t == _title || _all.Style.Bar != "strip") return; _title = t; Refresh(); }
     public void Refresh() { foreach (var s in _strips) s.Refresh(); }
     public void ForgetGlass() { foreach (var s in _strips) s.ForgetGlass(); }
-    public void Come(bool wanted) { foreach (var s in _strips) s.Come(wanted); }
     public IEnumerable<Sheet> Sheets => _strips;
     public void Dispose() { foreach (var s in _strips) s.Dispose(); _cover?.Dispose(); }
 }

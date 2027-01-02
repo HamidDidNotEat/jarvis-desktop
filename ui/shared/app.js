@@ -3,7 +3,7 @@
 (() => {
   const listeners = new Set(), OWN = ['accent', 'dark', 'glass', 'motion', 'wall'];   // these can go back to "as in my own Windows"
   const s = { selected: 'monolith', variant: { monolith: 'forest' }, tunes: {}, active: { id: 'mywindows', tunes: {} }, before: null, keepLeft: 0, history: [], measuring: 0, mine: [], practice: /[?&]practice=1\b/.test(location.search),
-    app: { real: false, autostart: false, space: true, endless: true, beside: true, canvasKey: 'Ctrl+Alt+J', launcherKey: 'Alt+Space', flyKeys: 'Ctrl+Alt+Win', reportKey: 'Ctrl+Alt+F10', taken: [], version: '1.0.0', folder: '' }, changes: [], refused: [], own: { accent: '#4cc2ff', dark: true, glass: true, motion: 'soft' } };
+    app: { real: false, autostart: false, icon: false, endless: true, beside: true, together: true, dots: false, icons: false, range: 50, barShow: 'room', dockShow: 'room', barOn: 'all', dockOn: 'main', openKey: 'Ctrl+Alt+F11', homeKey: 'Ctrl+Alt+F12', canvasKey: 'Ctrl+Alt+J', launcherKey: 'Alt+Space', flyKeys: 'Ctrl+Alt+Win', reportKey: 'Ctrl+Alt+F10', taken: [], version: '1.0.0', folder: '' }, changes: [], refused: [], own: { accent: '#4cc2ff', dark: true, glass: true, motion: 'soft' } };
   let timer = 0;
   const say = why => listeners.forEach(f => f(why, s)), base = id => DATA.looks.find(l => l.id === id);
   const wallOf = id => id === 'own' ? DATA.own : id === 'engine' ? DATA.engine : DATA.walls[id] ?? DATA.own;
@@ -29,8 +29,8 @@
   const partsOf = look => { const P = DATA.parts, own = look.id === 'mywindows' && look.bar === 'taskbar' && look.dock === 'none'; return [!(look.bar === 'taskbar' && look.dock === 'none') && P.bars, !own && P.app, moves(look) && P.wallpaper, P.windows].filter(Boolean); };
   const sum = parts => ({ memory: pull(parts, 'memory'), cpu: +pull(parts, 'cpu').toFixed(2), card: +pull(parts, 'card').toFixed(1) });
   const word = (k, l) => k === 'accent' ? l.accent : k === 'wall' ? wallOf(l.wall).name : (DATA.words[k]?.[l[k]] ?? String(l[k]));
-  /** only what this PC has: no Wallpaper Engine, no switch for it; one screen, no "on every screen" */
-  const fits = t => t.key === 'moving' ? DATA.pc.engine : t.key === 'screens' ? DATA.pc.screens.length > 1 : true;
+  /** only what this PC has: no Wallpaper Engine, no switch for it */
+  const fits = t => t.key === 'moving' ? DATA.pc.engine : true;
   const App = window.App = {
     /** tells every listener to redraw; used by native.js when Windows answers */
     emit: say, wallOf, word, moves, canMove,
@@ -71,7 +71,10 @@
     /** the demo keeps saved looks only while the page is open */
     saveLook(name) { const mine = s.mine.find(m => m.id === s.selected), state = mine ? { ...mine.state, tunes: { ...mine.state.tunes, ...s.tunes } } : { id: s.selected, variant: s.variant[s.selected] ?? null, tunes: { ...s.tunes } }, id = 'look-' + Math.random().toString(16).slice(2, 10); s.mine = [...s.mine, { id, name, state }]; s.selected = id; s.tunes = {}; say('saved'); },
     deleteLook(id) { const gone = s.mine.find(m => m.id === id); if (!gone) return; if (s.active.id === id) s.active = { ...gone.state, tunes: { ...gone.state.tunes, ...s.active.tunes } }; s.mine = s.mine.filter(m => m.id !== id); if (s.selected === id) { s.selected = 'monolith'; s.tunes = {}; } say('facts'); },
-    setSwitch(name, on) { s.app[name] = on; say('facts'); }, setReal(on) { s.app.real = on; s.practice = !on; say('facts'); }, setKey(name, keys) { s.app[name + 'Key'] = keys; if (name === 'fly') s.app.flyKeys = keys; say('facts'); },
+    setSwitch(name, on) { s.app[name] = on; say('facts'); }, set(name, value) { s.app[name] = value; say('facts'); },
+    /** the apps in the dock: { mine: [{ name, target, icon }], all: [... about], own, making }. The demo has a few made-up ones */
+    askApps() { const all = ['Files', 'Browser', 'Maker', 'Shapes', 'Chat', 'Games', 'Notes', 'Calculator', 'Camera', 'Clock', 'Music', 'Paint', 'Photos', 'Terminal', 'Weather'].map(name => ({ name, target: name.toLowerCase(), about: 'App', icon: '' })); s.apps ??= { mine: all.slice(0, 4), all, own: false, making: false }; say('apps'); },
+    setApps(targets) { const a = s.apps; s.apps = { ...a, own: true, mine: targets.map(t => a.all.find(x => x.target === t) ?? a.mine.find(x => x.target === t)) }; say('apps'); }, ownApps() { s.apps = null; App.askApps(); }, setReal(on) { s.app.real = on; s.practice = !on; say('facts'); }, setKey(name, keys) { s.app[name + 'Key'] = keys; if (name === 'fly') s.app.flyKeys = keys; say('facts'); },
     /** { parts, with, without, diff, verdict, line } for a look, compared with "My Windows" */
     cost(look = App.look()) {
       const parts = partsOf(look), a = sum(partsOf(build('mywindows', null, {}))), b = sum(parts), diff = { memory: b.memory - a.memory, cpu: +(b.cpu - a.cpu).toFixed(2), card: +(b.card - a.card).toFixed(1) };

@@ -102,9 +102,17 @@ static class Native
     [DllImport("gdi32.dll")] public static extern bool DeleteDC(nint dc);
     [DllImport("gdi32.dll")] public static extern nint CreateDIBSection(nint dc, byte[] head, uint use, out nint bits, nint section, uint offset);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetProp(nint h, string name, nint value);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern nint SetWindowLongPtr(nint h, int i, nint value);
+    [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(nint h, uint key, byte alpha, uint how);
+    [DllImport("user32.dll")] public static extern nint GetTopWindow(nint h);
     [DllImport("kernel32.dll")] public static extern nint GetModuleHandle(nint name);
 
-    public const uint Popup = 0x80000000, ToolWindow = 0x80, NoActivate = 0x08000000, ClickThrough = 0x20;
+    public const uint Popup = 0x80000000, ToolWindow = 0x80, NoActivate = 0x08000000, ClickThrough = 0x20, Layered = 0x80000, OnTop = 8, NoPicture = 0x00200000;
+    /// <summary>Tells Windows that this window is no full-screen program, although it is as large as a screen (documented at ITaskbarList2). Otherwise Windows holds back its notifications, and we would take ourselves for a game.</summary>
+    public static nint NoGame(nint h) { if (h != 0) SetProp(h, "NonRudeHWND", 1); return h; }
+    /// <summary>The lowest window of those that are always on top: our bars, small videos, menus. 0 = there is none.</summary>
+    public static nint LowestOnTop(nint but = 0) { nint last = 0; for (nint h = GetTopWindow(0); h != 0; h = GetWindow(h, 2)) { if (h == but) continue; if ((GetWindowLongPtr(h, -20) & OnTop) == 0) break; last = h; } return last; }
     public static void Flag(nint h, int what, bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(h, what, ref v, 4); }
     public static string Title(nint h) { var s = new StringBuilder(400); GetWindowText(h, s, 400); return s.ToString(); }
     public static string ClassOf(nint h) { var s = new StringBuilder(128); GetClassName(h, s, 128); return s.ToString(); }
@@ -126,8 +134,8 @@ static class Native
         SelectObject(dc, old); DeleteObject(map); DeleteDC(dc); ShowWindow(win, 4); return win;
     }
 
-    /// <summary>A game or another full-screen program is in front: the canvas must stay away.</summary>
-    public static bool FullScreenAppInFront() => SHQueryUserNotificationState(out int s) == 0 && s is 2 or 3 or 4;
+    /// <summary>A game that has the graphics card for itself, or a presentation: the canvas must stay away. (Windows also says "busy", but that it says much too often.)</summary>
+    public static bool FullScreenAppInFront() => SHQueryUserNotificationState(out int s) == 0 && s is 3 or 4;
 }
 
 /// <summary>How bright normal white is on an HDR screen. Needed because Windows draws minimized windows too bright there.</summary>

@@ -11,8 +11,18 @@ public sealed record CanvasOptions
 {
     /// <summary>True: the desktop itself is an endless ground on which the windows lie. False: only the view of all windows, the real windows never move.</summary>
     public bool Endless { get; init; }
+    /// <summary>All screens look at one ground, like one big window. False: every screen has a ground of its own.</summary>
+    public bool Together { get; init; } = true;
     /// <summary>A new window lies next to the others instead of on top of them.</summary>
     public bool Beside { get; init; } = true;
+    /// <summary>Dots on the ground while it moves.</summary>
+    public bool Dots { get; init; }
+    /// <summary>The desktop icons lie on the ground too and move with it.</summary>
+    public bool Icons { get; init; }
+    /// <summary>Down to this size (0.5 = half) a window can be used, not only looked at. 1 = only at real size.</summary>
+    public double Range { get; init; } = .5;
+    /// <summary>There is no graphics card (a virtual machine, a remote session): draw as little as possible.</summary>
+    public bool Simple { get; init; }
     /// <summary>Here the places of the windows are noted, so that a crash never leaves one out of sight.</summary>
     public string? Folder { get; init; }
     public uint AccentBgr { get; init; } = 0x94BD9D;
@@ -47,6 +57,7 @@ public sealed class CanvasView : IDisposable
 {
     const string CoverClass = "JarvisDesktop.Canvas", PaneClass = "JarvisDesktop.Ground", PeekClass = "JarvisDesktop.Peek", WatchClass = "JarvisDesktop.Watch"; const uint Jobs = 0x8001;
     const nuint RefreshTimer = 1, ArriveTimer = 2, FollowTimer = 3, BreatheTimer = 4, ScreensTimer = 5, DragTimer = 6, AreaTimer = 7;
+    Reach? _reach; IconLayer? _icons; bool _armed, _picking, _fanRight, _mixed; POINT _still;
     static readonly WndProc Proc = Dispatch; static readonly uint ShellMessage = RegisterWindowMessage("SHELLHOOK"); static CanvasView? _one; static bool _registered;
 
     sealed class Press(Ground ground, nint window, Item? item, Peek? peek, int x, int y, bool middle) { public readonly Ground Ground = ground; public readonly nint Window = window; public readonly Item? Item = item; public readonly Peek? Peek = peek; public readonly bool Middle = middle; public int X = x, Y = y; public bool Moved; }
@@ -79,28 +90,39 @@ public sealed class CanvasView : IDisposable
     public CanvasOptions Options
     {
         get => _o;
-        set { bool other = value.AccentBgr != _o.AccentBgr; _o = value; if (other && !IsOpen) { _plates?.Dispose(); _plates = null; if (_live && value.Endless) Warm(); } if (value.Endless == _live) return; if (value.Endless) Start(); else Stop(); }
+        set
+        {
+            bool color = value.AccentBgr != _o.AccentBgr, other = value.Together != _o.Together && _live && value.Endless; if (value.Range != _o.Range) _reach?.Free(); _o = value; if (color && !IsOpen) { _plates?.Dispose(); _plates = null; if (_live && value.Endless) Warm(); }
+            if (other) Stop(); if (value.Endless != _live) { if (value.Endless) Start(); else Stop(); } Layer();
+        }
     }
 
     // ---- the endless ground: beginning and end
 
     void Start()
     {
-        CloseNow(); _live = true; _world.Screens(); bool known = _world.Load(); _world.Read(true); Calm();
-        foreach (var g in _world.Grounds) { _panes.Add(new(PaneClass, g, _o.Hidden, Dragged)); if (known) g.Settle(_world.Areas, MakePeek); }
-        RegisterShellHookWindow(_watch); Warm(); _iconsAt = 0; if (!_o.Hidden) Icons(); Log.Write($"Ground: the desktop has no edges any more, {_world.Grounds.Sum(g => g.Present.Count)} windows on {_world.Grounds.Count} screens{(known ? ", places of the last run" : "")}");
+        CloseNow(); _live = true; _world.Together = _o.Together; _world.Screens(); bool known = _world.Load(); _world.Read(true); Calm(); if (!_o.Hidden) IconLayer.Home();
+        foreach (var g in _world.Grounds) { _panes.Add(new(PaneClass, g, _o.Hidden, Dragged)); if (known) Settle(g); }
+        RegisterShellHookWindow(_watch); Warm(); _iconsAt = 0; if (!_o.Hidden) Icons(); Log.Write($"Ground: the desktop has no edges any more, {_world.Grounds.Sum(g => g.Present.Count)} windows on {_world.Areas.Count} screens{(_world.Areas.Count > 1 ? _o.Together ? ", one ground for all" : ", each with its own ground" : "")}{(_o.Simple ? ", drawn simply" : "")}{(known ? ", places of the last run" : "")}");
     }
     void Stop()
     {
         CloseNow(); foreach (nuint t in new[] { ArriveTimer, FollowTimer, BreatheTimer, DragTimer, AreaTimer }) KillTimer(_watch, t); _arriving.Clear(); DeregisterShellHookWindow(_watch); foreach (var p in _panes) p.Dispose(); _panes.Clear(); _over = null;
-        _world.Read(true); int n = _world.Gather(); _live = false; _plates?.Dispose(); _plates = null; _world.Grounds.Clear(); _world.Screens(); Log.Write($"Ground: the desktop is as large as the screen again, {n} windows moved back"); Landed?.Invoke();
+        _icons?.Dispose(); _icons = null; _world.Read(true); int n = _world.Gather(); _live = false; _plates?.Dispose(); _plates = null; _world.Grounds.Clear(); _world.Together = false; _world.Screens(); Log.Write($"Ground: the desktop is as large as the screen again, {n} windows moved back"); Landed?.Invoke();
     }
     /// <summary>Everything that takes time is made now, so that the next drag begins at once.</summary>
-    void Warm() { _plates ??= new(_o.AccentBgr); _plates.Rest(_world.Grounds.SelectMany(g => g.Present).Select(s => s.Place)); }
+    void Warm() { _plates ??= new(_o.AccentBgr); _plates.Rest(_o.Simple ? [] : _world.Grounds.SelectMany(g => g.Present).Select(s => s.Place), _o.Dots); }
+    List<Spot> Settle(Ground g) => g.Settle(_world.Beside(g), MakePeek);
+    /// <summary>The desktop icons begin to move with the ground, or stay on the screen again. They belong to the ground of the main screen.</summary>
+    void Layer()
+    {
+        bool want = _live && _o.Icons && (_o.Hidden || IconLayer.There); if (want == (_icons != null)) return; if (!want) { _icons!.Dispose(); _icons = null; } else if (Main is { } g) _icons = new(g, _o.Hidden); _iconsAt = 0; if (!_o.Hidden) Icons(); Log.Write($"Ground: the desktop icons {(_icons != null ? "move with it" : "stay on the screen")}");
+    }
+    Ground? Main => _world.At(0, 0);
     /// <summary>Windows is about to end: programs note where their window stands, so all of them come onto the screen first.</summary>
-    public void SessionEnds() { if (_live) { CloseNow(); _world.Read(true); _world.Gather(); } }
+    public void SessionEnds() { if (_live) { CloseNow(); if (!_o.Hidden) IconLayer.Home(); _world.Read(true); _world.Gather(); } }
     /// <summary>Explorer has started again, with a new desktop.</summary>
-    public void ExplorerBack() { foreach (var p in _panes) p.Down(); _iconsAt = 0; }
+    public void ExplorerBack() { foreach (var p in _panes) p.Down(); _iconsAt = 0; if (_icons != null && Main is { } g) _icons.Rest(g); }
     /// <summary>New windows without a place lie where they are. The view of all windows puts them side by side.</summary>
     void Calm()
     {
@@ -116,8 +138,16 @@ public sealed class CanvasView : IDisposable
     // ---- what the user and the other parts of the app can ask for
 
     Cover? Of(Ground g) => _open.Find(s => s.Ground == g);
-    static bool Filled(Ground g) => g.Present.Find(s => !s.Minimized && s.Real.Meets(g.Area)) is { } top && FillsScreen(top.Key.Handle);
-    bool Blocked() { if (_o.Hidden || !FillsScreen(GetForegroundWindow()) && !FullScreenAppInFront()) return false; _o.Log?.Invoke("A full-screen program is in front, the canvas stays closed"); return true; }
+    /// <summary>A video or a presentation fills this screen.</summary>
+    static Spot? Filling(Ground g, Part p) => g.Present.Find(s => !s.Minimized && !s.Under && s.Real.Meets(p.Area)) is { } top && FillsScreen(top.Key.Handle) ? top : null;
+    static bool Filled(Ground g) => g.Parts.TrueForAll(p => Filling(g, p) != null);
+    bool Blocked()
+    {
+        if (_o.Hidden) return false; nint front = GetForegroundWindow(); bool fills = FillsScreen(front); if (!fills && !FullScreenAppInFront()) return false;
+        GetWindowThreadProcessId(front, out uint pid); _o.Log?.Invoke($"A full-screen program is in front, the canvas stays closed ({(fills ? "" : "Windows says so, in front is ")}{Reports.ScreenNow.ProgramOf(pid)}, {ClassOf(front)})"); return true;
+    }
+    /// <summary>The screen with the mouse, when it belongs to this ground.</summary>
+    Part Here(Ground g) { if (!_o.Hidden && GetCursorPos(out var p) && _world.At(p.X, p.Y) == g) return g.On(p.X, p.Y); return g.Parts.Find(p => p.Area is { Left: 0, Top: 0 }) ?? g.Parts[0]; }
 
     public void Toggle()
     {
@@ -126,7 +156,7 @@ public sealed class CanvasView : IDisposable
     /// <summary>Every screen shows all its windows.</summary>
     void Overview()
     {
-        Look(); Mark(); foreach (var g in _world.Grounds.ToList()) { if (Of(g) == null && !_o.Hidden && Filled(g)) continue; if ((Of(g) ?? Begin(g)) is not { } s) return; s.Goal = null; _returning.Remove(s); Wide(s); var o = s.Overview(); s.Camera.FlyTo(o.X, o.Y, o.Zoom, Flight); } Run();
+        Look(); Mark(); _picking = true; foreach (var g in _world.Grounds.ToList()) { if (Of(g) == null && !_o.Hidden && Filled(g)) continue; if ((Of(g) ?? Begin(g)) is not { } s) return; s.Goal = null; _returning.Remove(s); Wide(s); var o = s.Overview(Here(g)); s.Camera.FlyTo(o.X, o.Y, o.Zoom, Flight); } Keys(); Run();
     }
     /// <summary>Back to real size, where we were before.</summary>
     void Back() { Mark(); foreach (var s in _open) Return(s); _down = null; Run(); }
@@ -155,7 +185,7 @@ public sealed class CanvasView : IDisposable
     {
         Mark(); _down = null; if (!_o.Hidden) ReleaseCapture(); _returning.Remove(s); s.Hover = s.Selected = null; if (to.Window.Minimized) Wake(to); s.ToTop(to); s.Goal = to; var g = s.Ground; (double X, double Y) r;
         if (!_live) r = s.Rest(to);
-        else { var there = g.OnScreen(to.Spot.Place); var w = g.Work; var at = !middle && there.Left >= w.Left - 2 && there.Top >= w.Top - 2 && there.Right <= w.Right + 2 && there.Bottom <= w.Bottom + 2 ? (g.X, g.Y) : g.Show(to.Spot, true); r = (at.Item1 + g.Area.Width / 2.0, at.Item2 + g.Area.Height / 2.0); }
+        else { var there = g.OnScreen(to.Spot.Place); var w = g.On(there).Work; var at = !middle && there.Left >= w.Left - 2 && there.Top >= w.Top - 2 && there.Right <= w.Right + 2 && there.Bottom <= w.Bottom + 2 ? (g.X, g.Y) : g.Show(to.Spot, true); r = (at.Item1 + g.Area.Width / 2.0, at.Item2 + g.Area.Height / 2.0); }
         s.Camera.FlyTo(r.X, r.Y, 1, Flight, .6); foreach (var o in _open) if (o != s) Return(o); Run();
     }
     /// <summary>A minimized window comes back now, without Windows' own animation, so that its picture is live when we arrive.</summary>
@@ -170,20 +200,24 @@ public sealed class CanvasView : IDisposable
     void Look() { _world.Read(_live); Calm(); }
     void Mark() { _actionAt = _clock.ElapsedMilliseconds; _actionFrames = _allFrames; _actionSlow = _slowFrames; _actionSlowest = 0; }
 
-    Cover? Begin(Ground g, nint above = 0)
+    /// <param name="above">A new window that lies above the cover.</param>
+    /// <param name="prepare">Called before the first picture.</param>
+    Cover? Begin(Ground g, nint above = 0, Action<Cover>? prepare = null)
     {
         try
         {
             long start = Stopwatch.GetTimestamp(); bool first = _open.Count == 0; if (first) { _openedAt = _clock.ElapsedMilliseconds; Mark(); _allFrames = _slowFrames = _actionFrames = _actionSlow = 0; _slowestFrame = 0; _previous = GetForegroundWindow(); }
-            double Ms() => Stopwatch.GetElapsedTime(start).TotalMilliseconds; Look(); double read = Ms(); _plates ??= new(_o.AccentBgr); byte dim = Dim(); double plates = Ms(); var s = new Cover(CoverClass, g, _plates, dim, _live, above, _o.Behind) { Room = _o.Room(g.Monitor) }; double made = Ms(); _open.Add(s); s.Draw(); ShowWindow(s.Hwnd, 4); double drawn = Ms();
-            if (above != 0) Log.Ok(SetWindowPos(s.Hwnd, above, 0, 0, 0, 0, 0x13), "View: place canvas below the new window"); else { Log.Ok(SetWindowPos(s.Hwnd, -1, 0, 0, 0, 0, 0x13), "View: place canvas above normal windows"); Log.Ok(SetWindowPos(s.Hwnd, -2, 0, 0, 0, 0, 0x13), "View: place canvas below top bars"); }   // above all normal windows, below bars that are always on top
-            DwmFlush(); DwmFlush(); if (!_o.Hidden) Flag(s.Hwnd, 13, false);                                                                     // everything is drawn: now show it, without a flicker
+            double Ms() => Stopwatch.GetElapsedTime(start).TotalMilliseconds; Look(); double read = Ms(); _plates ??= new(_o.AccentBgr); _plates.Ground(_o.GroundBgr); byte dim = Dim(); double plates = Ms(); var s = new Cover(CoverClass, g, _plates, dim, _live, above, _o.Behind, _o.Dots, _o.Simple, _o.GroundBgr, _icons != null && g == Main ? _icons : null) { Room = _o.Room }; double made = Ms(); _open.Add(s); prepare?.Invoke(s); s.Draw(); ShowWindow(s.Hwnd, 4); double drawn = Ms();
+            if (above != 0) Log.Ok(SetWindowPos(s.Hwnd, above, 0, 0, 0, 0, 0x13), "View: place canvas below the new window"); else if (_live && !Filling(s)) s.High(); else { Log.Ok(SetWindowPos(s.Hwnd, -1, 0, 0, 0, 0, 0x13), "View: place canvas above normal windows"); Log.Ok(SetWindowPos(s.Hwnd, -2, 0, 0, 0, 0, 0x13), "View: place canvas below top bars"); }   // above all normal windows, below bars that are always on top
+            if (_live) foreach (var p in g.Parts) if (Filling(g, p) is { } video) SetWindowPos(video.Key.Handle, 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200 | 0x4000);             // a video on another screen stays above the cover
+            double placed = Ms(); DwmFlush(); DwmFlush(); if (!_o.Hidden) Flag(s.Hwnd, 13, false);                                                                     // everything is drawn: now show it, without a flicker
             if (!_live) { foreach (var i in s.Items) Log.Write($"View: window {Reports.ScreenNow.ProgramOf(i.Window.ProcessId)}, class {ClassOf(i.Window.Handle)}, {i.Window.Place.Width}x{i.Window.Place.Height}, screen {g.Area.Left},{g.Area.Top} {g.Area.Width}x{g.Area.Height}, minimized {i.Window.Minimized}"); Wide(s); }
-            Log.Write($"View: screen {g.Area.Left},{g.Area.Top} covered, {s.Items.Count} windows, first picture in {Ms():0.0} ms (windows read {read:0.0}, plates {plates:0.0}, made {made:0.0}, drawn {drawn:0.0}){(above != 0 ? ", below a new window" : "")}"); return s;
+            Log.Write($"View: screen {g.Area.Left},{g.Area.Top} covered, {s.Items.Count} windows, first picture in {Ms():0.0} ms (windows read {read:0.0}, plates {plates:0.0}, made {made:0.0}, drawn {drawn:0.0}, placed {placed:0.0}){(above != 0 ? ", below a new window" : "")}"); return s;
         }
         catch (Exception e) { Fail(e); return null; }
     }
 
+    bool Filling(Cover s) => s.Ground.Parts.Exists(p => Filling(s.Ground, p) != null);
     byte _dim; long _dimAt = -60000;
     /// <summary>How bright a minimized window has to be drawn. Windows takes its time for the answer and it hardly ever changes, so it is asked once a minute.</summary>
     byte Dim() { if (_clock.ElapsedMilliseconds - _dimAt > 60000) { _dim = Hdr.MinimizedOpacity(); _dimAt = _clock.ElapsedMilliseconds; } return _dim; }
@@ -191,9 +225,12 @@ public sealed class CanvasView : IDisposable
     /// <summary>From now on this screen is looked at from further away, until it comes back to real size.</summary>
     void Wide(Cover s)
     {
-        if (!_wide.Add(s)) return; s.MoreDots(); if (_live) s.Spread(); if (!_o.Hidden && !_open.Exists(c => c.Hwnd == GetForegroundWindow())) SetForegroundWindow((_open.Find(c => c.Items.Exists(i => i.Window.Handle == _previous)) ?? s).Hwnd);
+        if (!_wide.Add(s)) return; s.MoreDots(); if (_live) s.Spread(); if (!_live) Keys();
         if (_said) return; _said = true; SetTimer(_watch, RefreshTimer, 500, 0); Opened?.Invoke();
     }
+
+    /// <summary>From further away the keys belong to the view: arrows, Enter and Esc. As long as the windows can be used, they belong to the window.</summary>
+    void Keys() { if (_o.Hidden || _open.Count == 0 || _open.Exists(c => c.Hwnd == GetForegroundWindow())) return; SetForegroundWindow((_open.Find(c => c.Items.Exists(i => i.Window.Handle == _previous)) ?? _open[0]).Hwnd); }
 
     /// <summary>It stands still at real size and nobody holds it: the real windows can take over.</summary>
     bool Ready(Cover s) => !s.Busy && _down?.Ground != s.Ground && s.Camera.Zoom > .9995;
@@ -201,13 +238,13 @@ public sealed class CanvasView : IDisposable
     /// <summary>One step for every new picture of the screen, and nothing at all once everything stands still.</summary>
     void Run()
     {
-        _redraw = true; if (_running || !IsOpen) return;
-        _running = true; Flights++; int frames = 0, quick = 0, slow = 0, windows = 0; double last = -1, worst = 0, begin = _clock.Elapsed.TotalSeconds; foreach (var s in _open) s.HideLabel();
+        _redraw = true; if (_running || !IsOpen) return; if (_reach is { Active: true }) _reach.Free();
+        _running = true; Flights++; bool travelled = false; int frames = 0, quick = 0, slow = 0, windows = 0; double last = -1, worst = 0, begin = _clock.Elapsed.TotalSeconds; foreach (var s in _open) s.HideLabel();
         try
         {
             while (IsOpen && (_redraw || _open.Exists(s => s.Busy || Ready(s))))
             {
-                double now = _clock.Elapsed.TotalSeconds, gap = last < 0 ? 1 / 120.0 : now - last; if (last >= 0) worst = Math.Max(worst, gap); _actionSlowest = Math.Max(_actionSlowest, gap * 1000); if (gap * 1000 > 20) slow++; last = now; _redraw = false; windows = Math.Max(windows, _open.Sum(s => s.Items.Count));
+                double now = _clock.Elapsed.TotalSeconds, gap = last < 0 ? 1 / 120.0 : now - last; if (last >= 0) worst = Math.Max(worst, gap); _actionSlowest = Math.Max(_actionSlowest, gap * 1000); if (gap * 1000 > 20) slow++; last = now; _redraw = false; travelled |= _open.Exists(s => s.Camera.Moving) || _down is { Moved: true }; windows = Math.Max(windows, _open.Sum(s => s.Items.Count));
                 foreach (var s in _open.ToList())
                 {
                     bool held = _down is { Moved: true } d && d.Ground == s.Ground; s.Step(Math.Min(gap, .05), held); s.Draw();
@@ -221,7 +258,7 @@ public sealed class CanvasView : IDisposable
         catch (Exception e) { Fail(e); return; }
         finally { _running = false; }
         double time = _clock.Elapsed.TotalSeconds - begin; if (frames > 5) Stats = new(frames, Math.Round(frames / time, 1), Math.Round(worst * 1000, 1), windows); _allFrames += frames; _slowFrames += slow; _slowestFrame = Math.Max(_slowestFrame, worst * 1000);
-        foreach (var s in _open) s.ShowLabel(); if (IsOpen && _live) SetTimer(_watch, BreatheTimer, 300, 0); if (!IsOpen) LogView();
+        foreach (var s in _open) s.ShowLabel(); if (IsOpen && _live) { SetTimer(_watch, BreatheTimer, 300, 0); if (travelled) { _armed = false; GetCursorPos(out _still); } if (_open.Exists(s => _wide.Contains(s) && s.Camera.Zoom < Math.Max(_o.Range, .01) - .001)) Keys(); } if (!IsOpen) LogView();
     }
 
     /// <summary>The picture has arrived: the real windows go exactly there, the chosen one to the front, and the cover vanishes unseen.</summary>
@@ -231,7 +268,7 @@ public sealed class CanvasView : IDisposable
         if (_live)
         {
             (g.X, g.Y) = s.Corner; if (s.Goal is { } to && _quiet.Contains(goal) && DwmGetWindowRect(goal, 9, out var now, 16) == 0) { to.Spot.Real = now; to.Spot.Place = to.Spot.Place with { Width = now.Width, Height = now.Height }; }
-            var list = g.Settle(_world.Areas, MakePeek); moved = list.Count; if (goal != 0) Front(goal); waited = World.Arrived(list); if (goal == 0) Focus(g, GetForegroundWindow() == s.Hwnd);
+            if (_mixed) Restack(s); var list = Settle(g); moved = list.Count; if (_icons != null && g == Main) Holes(_icons.Rest(g)); if (goal != 0) Front(goal); waited = World.Arrived(list); if (goal == 0) Focus(g, GetForegroundWindow() == s.Hwnd);
         }
         else Front(goal != 0 ? goal : _previous);
         for (int i = 0; i < 3; i++) DwmFlush(); Remove(s); s.Dispose(); if (_live) Log.Write($"Ground: rests at {g.X:0},{g.Y:0} on screen {g.Area.Left},{g.Area.Top}, {moved} windows moved, waited {waited:0.0} ms, {g.Peeks.Count} at the edge{(goal != 0 ? ", with a window chosen" : "")}"); if (!IsOpen) Done();
@@ -243,12 +280,14 @@ public sealed class CanvasView : IDisposable
         if (_o.Hidden || _open.Count > 1) return; var active = _world.Find(GetForegroundWindow()); if (!ours && (active is not { } a || a.Ground != g || g.Seen(a.Spot) > .15)) return;
         if (_world.Find(_previous) is { } before && before.Ground.Seen(before.Spot) > .3) { Front(_previous); return; } var best = g.Present.Find(s => g.Seen(s) > .4); if (best != null) Front(best.Key.Handle); else SetForegroundWindow(GetShellWindow());
     }
+    /// <summary>While somebody worked in small windows, these came to the front. Now the order is that of the pictures again.</summary>
+    void Restack(Cover s) { _mixed = false; nint after = LowestOnTop(); if (_o.Hidden) return; foreach (var i in Enumerable.Reverse(s.Items)) if (!i.Window.Minimized && !i.Spot.Stuck) { SetWindowPos(i.Window.Handle, after, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x4000); after = i.Window.Handle; } }
     void Remove(Cover s) { _open.Remove(s); _wide.Remove(s); _returning.Remove(s); }
 
     /// <summary>All screens rest again.</summary>
     void Done()
     {
-        if (_live) Warm(); else { _plates?.Dispose(); _plates = null; } _down = null; KillTimer(_watch, RefreshTimer); KillTimer(_watch, BreatheTimer); foreach (var h in _quiet) Flag(h, 3, false); _quiet.Clear();
+        _reach?.Dispose(); _reach = null; _picking = _mixed = false; if (_live) Warm(); else { _plates?.Dispose(); _plates = null; } _down = null; KillTimer(_watch, RefreshTimer); KillTimer(_watch, BreatheTimer); foreach (var h in _quiet) Flag(h, 3, false); _quiet.Clear();
         if (_live) _world.Save(); if (_said) { _said = false; Closed?.Invoke(); } Landed?.Invoke();
     }
     void LogAction(string action) => Log.Write($"View: {action} ended, duration {_clock.ElapsedMilliseconds - _actionAt} ms, frames {_allFrames - _actionFrames}, slower than 20 ms {_slowFrames - _actionSlow}, slowest {_actionSlowest:0.0} ms");
@@ -257,7 +296,7 @@ public sealed class CanvasView : IDisposable
     /// <summary>Without a flight: the covers go, and the real windows stand where the view rested before.</summary>
     void CloseNow()
     {
-        if (!IsOpen) return; var old = _open.ToList(); if (_live) foreach (var s in old) if (_world.Grounds.Contains(s.Ground)) World.Arrived(s.Ground.Settle(_world.Areas, MakePeek), 120);
+        if (!IsOpen) return; var old = _open.ToList(); _reach?.Free(); if (_live) foreach (var s in old) if (_world.Grounds.Contains(s.Ground)) { World.Arrived(Settle(s.Ground), 120); if (_icons != null && s.Ground == Main) Holes(_icons.Rest(s.Ground)); }
         _open.Clear(); _wide.Clear(); _returning.Clear(); foreach (var s in old) s.Dispose(); Log.Write("View: closed at once"); Done();
     }
 
@@ -267,10 +306,16 @@ public sealed class CanvasView : IDisposable
     /// <summary>Windows that were closed, opened or renamed while the view is open.</summary>
     void Refresh()
     {
-        if (_down != null || _running || _open.Exists(s => s.Goal != null || _returning.Contains(s))) return; _world.Read(_live); if (!_live) Calm(); bool changed = false; foreach (var s in _open) changed |= s.Sync(); if (changed) Run();
+        if (_down != null || _running || _reach is { Busy: true } || _open.Exists(s => s.Goal != null || _returning.Contains(s))) return; if (_reach?.Spot is { } used && FillsScreen(used.Key.Handle)) { CloseNow(); return; } Fan(); _world.Read(_live); if (!_live) Calm(); bool changed = false; foreach (var s in _open) changed |= s.Sync(); if (changed) { _reach?.Free(); Run(); }
     }
     /// <summary>From further away all windows shall stay alive. A browser stops drawing when its window is off the screen or fully covered. So, unseen below the cover, all real windows stand like a fan: of each one a little can be seen.</summary>
-    void Breathe() { KillTimer(_watch, BreatheTimer); if (!_live || _running) return; foreach (var s in _open) if (_wide.Contains(s) && s.Goal == null && !_returning.Contains(s) && s.Ground.Fan() is > 0 and var n) Log.Write($"Ground: {n} windows below the cover, so that their pictures stay live"); }
+    void Breathe() { KillTimer(_watch, BreatheTimer); if (!_live || _running) return; foreach (var s in _open) if (_wide.Contains(s) && s.Goal == null && !_returning.Contains(s) && s.Ground.Fan(_fanRight = false, _reach?.Spot) is > 0 and var n) Log.Write($"Ground: {n} windows below the cover, so that their pictures stay live"); Fan(); }
+    /// <summary>The window in use may cover the fan. Then the fan moves to the other edge.</summary>
+    void Fan()
+    {
+        if (_reach?.Spot is not { } s || _world.Find(s.Key.Handle) is not { } f || !GetWindowRect(s.Key.Handle, out var r)) return; int l = f.Ground.Parts.Min(p => p.Area.Left), right = f.Ground.Parts.Max(p => p.Area.Right); bool left = r.Left <= l + 8 && r.Right > l + 40, other = r.Right >= right - 8 && r.Left < right - 40;
+        if (_fanRight ? other && !left : left && !other) { _fanRight = !_fanRight; f.Ground.Fan(_fanRight, s); }
+    }
 
     // ---- what Windows tells us
 
@@ -291,6 +336,9 @@ public sealed class CanvasView : IDisposable
         switch (m)
         {
             case Jobs: while (_jobs.TryDequeue(out var job)) job(); return 0;
+            case Reach.Left: _reach?.Free(); return 0;
+            case Reach.Above: if (_reach?.Spot is { } at && !_reach.Ask() && _open.Find(c => c.Items.Exists(i => i.Spot == at)) is { } c && GetCursorPos(out var q)) Moved(c.Ground, q.X - c.Area.Left, q.Y - c.Area.Top); return 0;
+            case Reach.Pressed: { int px = (int)w, py = (int)l; if (_reach == null || _reach.Press(px, py) || _open.Find(c => px >= c.Area.Left && px < c.Area.Right && py >= c.Area.Top && py < c.Area.Bottom) is not { } k) return 0; OnCover(k, 0x201, 1, (py - k.Area.Top & 0xFFFF) << 16 | px - k.Area.Left & 0xFFFF); if (GetAsyncKeyState(1) >= 0) Released(px - k.Area.Left, py - k.Area.Top); return 0; }
             case 0x1A when w == 0x2F && _live: SetTimer(_watch, AreaTimer, 400, 0); return null;                                           // the free area of a screen is another one
             case 0x7E: CloseNow(); SetTimer(_watch, ScreensTimer, 1200, 0); return 0;                                                          // other screens: Windows moves windows around now, look again when it has finished
             case 0x113:
@@ -305,13 +353,13 @@ public sealed class CanvasView : IDisposable
     /// <summary>The strip of our bar has come or gone, or the taskbar. Windows fits every maximized window into the free area then, also those that wait outside. They go to their places again.</summary>
     void NewArea()
     {
-        KillTimer(_watch, AreaTimer); if (!_live) return; if (IsOpen || _down != null) { SetTimer(_watch, AreaTimer, 400, 0); return; } _world.Read(true); if (!_world.Untidy) return; _world.Untidy = false; int n = 0; foreach (var g in _world.Grounds) { var moved = g.Settle(_world.Areas, MakePeek); n += moved.Count; World.Arrived(moved, 120); }
+        KillTimer(_watch, AreaTimer); if (!_live) return; if (IsOpen || _down != null) { SetTimer(_watch, AreaTimer, 400, 0); return; } _world.Read(true); if (!_world.Untidy) return; _world.Untidy = false; int n = 0; foreach (var g in _world.Grounds) { var moved = Settle(g); n += moved.Count; World.Arrived(moved, 120); } if (_icons != null && Main is { } m) Holes(_icons.Rest(m));
         Log.Write($"Ground: another free area of the screen, {n} windows back to their places"); _world.Save(); Landed?.Invoke();
     }
     void NewScreens()
     {
         KillTimer(_watch, ScreensTimer); CloseNow(); foreach (var p in _panes) p.Dispose(); _panes.Clear(); _over = null; _world.Screens(); if (!_live) return; Look();
-        foreach (var g in _world.Grounds) { _panes.Add(new(PaneClass, g, _o.Hidden, Dragged)); g.Settle(_world.Areas, MakePeek); } _iconsAt = 0; Log.Write($"Ground: other screens, now {string.Join(" and ", _world.Grounds.Select(g => $"{g.Area.Width}x{g.Area.Height} at {g.Area.Left},{g.Area.Top}"))}"); _world.Save(); Landed?.Invoke();
+        foreach (var g in _world.Grounds) { _panes.Add(new(PaneClass, g, _o.Hidden, Dragged)); Settle(g); } _iconsAt = 0; if (_icons != null && Main is { } m) Holes(_icons.Rest(m)); Log.Write($"Ground: other screens, now {string.Join(" and ", _world.Areas.Select(a => $"{a.Width}x{a.Height} at {a.Left},{a.Top}"))}"); _world.Save(); Landed?.Invoke();
     }
 
     // ---- a window comes to the front, or a new one opens
@@ -321,7 +369,7 @@ public sealed class CanvasView : IDisposable
     {
         KillTimer(_watch, FollowTimer); nint h = _wanted; if (!_live || h == 0 || !_o.Hidden && h != GetForegroundWindow() || FillsScreen(h)) return;
         if (_down != null || !_o.Hidden && (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0)) { SetTimer(_watch, FollowTimer, 60, 0); return; }                 // first the click has to end, or the window would run away under the mouse
-        _wanted = 0; _world.Read(true); if (_world.Find(h) is not { } f) return; if (f.Spot.Fresh) { if (!_arriving.ContainsKey(h)) Expect(h); return; }
+        if (_reach?.Holds(h) == true) { _wanted = 0; return; } _wanted = 0; _world.Read(true); if (_world.Find(h) is not { } f) return; if (f.Spot.Fresh) { if (!_arriving.ContainsKey(h)) Expect(h); return; }
         if (Of(f.Ground) is { } s) { if (s.Goal?.Window.Handle != h && s.Items.Find(i => i.Spot == f.Spot) is { } i) Go(s, i); return; } double seen = f.Ground.Seen(f.Spot); if (seen >= .85) return;
         var to = f.Ground.Show(f.Spot, seen < .3); if (to.X == f.Ground.X && to.Y == f.Ground.Y) return; Log.Write($"Ground: the window in front ({Reports.ScreenNow.ProgramOf(f.Spot.Key.ProcessId)}) is {seen:0%} in view, gliding there"); Glide(f.Ground, to.X, to.Y, 0);
     }
@@ -343,17 +391,29 @@ public sealed class CanvasView : IDisposable
     /// </summary>
     void Arrive(nint h)
     {
-        _world.Read(true); if (_world.Find(h) is not { } f || !f.Spot.Fresh) return; var (g, s) = f; var real = g.OnGround(s.Real); var old = s.Place with { Width = real.Width, Height = real.Height }; bool stays = !_o.Beside || (GetWindowLongPtr(h, -16) & 0x50000) == 0 || Filled(g) || old.Equals(real) && s.Back;
-        s.Place = stays ? real : g.Free(old, s) ? old : g.Room(real, s); s.Fresh = s.Back = false; double x = g.X + s.Place.X - real.X, y = g.Y + s.Place.Y - real.Y;
-        Log.Write($"Ground: new window {Reports.ScreenNow.ProgramOf(s.Key.ProcessId)}, class {ClassOf(h)}, {s.Real.Width}x{s.Real.Height}, {(stays ? "stays on top" : x == g.X && y == g.Y ? "has a free place" : $"the ground makes room: {x - g.X:0},{y - g.Y:0}")}");
-        if (Of(g) is { } c) { c.Sync(); c.Above = h; if (c.Items.Find(i => i.Spot == s) is { } me) me.Put(default, false, false, 0, 0, 1); if (!_o.Hidden) SetWindowPos(c.Hwnd, h, 0, 0, 0, 0, 0x13); foreach (var o in _open) if (o != c) Return(o); c.Goal = null; _returning.Add(c); c.Camera.FlyTo(x + g.Area.Width / 2.0, y + g.Area.Height / 2.0, 1, Flight); Run(); return; }
-        if (x != g.X || y != g.Y) Glide(g, x, y, h); else _plates?.Shade((int)s.Place.Width, (int)s.Place.Height);
+        _world.Read(true); if (_world.Find(h) is not { } f || !f.Spot.Fresh) return; var (g, s) = f; var real = g.OnGround(s.Real); var old = s.Place with { Width = real.Width, Height = real.Height }; bool stays = !_o.Beside || (GetWindowLongPtr(h, -16) & 0x50000) == 0 || Filling(g, g.On(s.Real)) != null || old.Equals(real) && s.Back, several = g.Parts.Count > 1;
+        double x = g.X, y = g.Y, dx = 0, dy = 0; List<Spot> group = []; if (stays || several) s.Place = real; else { s.Place = g.Free(old, s) ? old : g.Room(real, s); x += s.Place.X - real.X; y += s.Place.Y - real.Y; } s.Fresh = s.Back = false; if (several && !stays) (group, dx, dy) = Aside(g, s);
+        Log.Write($"Ground: new window {Reports.ScreenNow.ProgramOf(s.Key.ProcessId)}, class {ClassOf(h)}, {s.Real.Width}x{s.Real.Height}, {(stays ? "stays on top" : group.Count > 0 ? $"{group.Count} windows on its screen make room: {dx:0},{dy:0}" : x == g.X && y == g.Y ? "has a free place" : $"the ground makes room: {x - g.X:0},{y - g.Y:0}")}");
+        void Glides(Cover c) { foreach (var i in c.Items) if (group.Contains(i.Spot)) { i.OffX -= dx; i.OffY -= dy; } }
+        if (Of(g) is { } c) { _picking = false; c.Sync(); Glides(c); c.Above = h; if (c.Items.Find(i => i.Spot == s) is { } me) me.Put(default, false, false, 0, 0, 1); if (!_o.Hidden) SetWindowPos(c.Hwnd, h, 0, 0, 0, 0, 0x13); foreach (var o in _open) if (o != c) Return(o); c.Goal = null; _returning.Add(c); c.Camera.FlyTo(x + g.Area.Width / 2.0, y + g.Area.Height / 2.0, 1, Flight); Run(); return; }
+        if (x != g.X || y != g.Y) { Glide(g, x, y, h); return; } if (group.Count == 0) { if (!_o.Simple) _plates?.Shade((int)s.Place.Width, (int)s.Place.Height); return; }
+        if (_o.Speed > 0 && Begin(g, h, Glides) != null) { Run(); return; } World.Arrived(Settle(g), 60); _world.Save(); Landed?.Invoke();
+    }
+    /// <summary>
+    /// Several screens look at this ground. When the whole ground glided for a new window, the other screens would move too, although nothing
+    /// has happened there. So only the windows that are in view on its own screen make room, all together, and keep their order among each other.
+    /// </summary>
+    static (List<Spot> Group, double X, double Y) Aside(Ground g, Spot s)
+    {
+        nint on = g.On(s.Real).Monitor; var group = g.Present.Where(o => o != s && !o.Minimized && !o.Fixed && !o.Stuck && !o.Fresh && g.OnScreen(o.Place) is var r && g.Meets(r) && g.On(r).Monitor == on).ToList(); if (!group.Exists(o => o.Place.Near(s.Place, -2))) return ([], 0, 0);
+        var all = group.Select(o => o.Place).ToList(); double l = all.Min(r => r.X), t = all.Min(r => r.Y); var box = new Layout.Rect(l, t, all.Max(r => r.Right) - l, all.Max(r => r.Bottom) - t); var to = Layout.Room(box, [.. g.Present.Where(o => o != s && !group.Contains(o) && !o.Fixed && !o.Fresh).Select(o => o.Place), s.Place], Layout.Gap * g.Scale);
+        foreach (var o in group) o.Place = o.Place.At(o.Place.X + to.X - l, o.Place.Y + to.Y - t); return (group, to.X - l, to.Y - t);
     }
     /// <summary>The view goes to another part of the ground, at real size.</summary>
     void Glide(Ground g, double x, double y, nint above)
     {
-        bool unseen = _o.Speed <= 0 || above != 0 && DwmGetWindowRect(above, 9, out var r, 16) == 0 && r.Left <= g.Work.Left && r.Top <= g.Work.Top && r.Right >= g.Work.Right && r.Bottom >= g.Work.Bottom;
-        if (unseen || Begin(g, above) is not { } s) { (g.X, g.Y) = (x, y); World.Arrived(g.Settle(_world.Areas, MakePeek), 60); _world.Save(); Landed?.Invoke(); return; }
+        bool unseen = _o.Speed <= 0 || above != 0 && DwmGetWindowRect(above, 9, out var r, 16) == 0 && g.Parts.TrueForAll(p => r.Left <= p.Work.Left && r.Top <= p.Work.Top && r.Right >= p.Work.Right && r.Bottom >= p.Work.Bottom);
+        if (unseen || Begin(g, above) is not { } s) { (g.X, g.Y) = (x, y); World.Arrived(Settle(g), 60); if (_icons != null && g == Main) Holes(_icons.Rest(g)); _world.Save(); Landed?.Invoke(); return; }
         s.Camera.FlyTo(x + g.Area.Width / 2.0, y + g.Area.Height / 2.0, 1, Flight * 1.15); Run();
     }
 
@@ -413,7 +473,7 @@ public sealed class CanvasView : IDisposable
     {
         if (_down is not { } d)
         {
-            if (Of(g) is not { } at || !_wide.Contains(at)) return; var i = at.At(x, y); if (i == at.Hover) return;
+            if (Of(g) is not { } at || !_wide.Contains(at)) return; if (!_armed) _armed = Math.Abs(x + at.Area.Left - _still.X) + Math.Abs(y + at.Area.Top - _still.Y) > 4; var i = at.At(x, y); if (i != null && Use(at, i, x, y)) return; if (i == at.Hover) return;
             foreach (var o in _open) o.Hover = null; at.Hover = i; var t = new TRACKMOUSEEVENT { Size = 24, Flags = 2, Hwnd = at.Hwnd }; if (!_o.Hidden) TrackMouseEvent(ref t); Run(); return;
         }
         _trail.Add((GetMessageTime() / 1000.0, x, y)); if (!d.Moved && Math.Abs(x - d.X) + Math.Abs(y - d.Y) < 5 * d.Ground.Scale) return;
@@ -421,6 +481,13 @@ public sealed class CanvasView : IDisposable
         if (!d.Moved && d.Item != null) s.ToTop(d.Item);
         if (d.Item == null) s.Camera.Drag(x - d.X, y - d.Y); else { var p = d.Item.Place; d.Item.Spot.Place = p.At(p.X + (x - d.X) / s.Camera.Zoom, p.Y + (y - d.Y) / s.Camera.Zoom); d.Item.Spot.Touched = true; }
         (d.X, d.Y, d.Moved) = (x, y, true); Run();
+    }
+
+    /// <summary>The mouse is over a window that is not too small: from now on it belongs to this window. Not right after a flight, when the mouse has not moved yet, or turning the wheel would end in the first window that comes by. And not while all windows are shown to choose one.</summary>
+    bool Use(Cover s, Item i, int x, int y)
+    {
+        double z = s.Camera.Zoom; if (!_live || _running || _picking || !_armed || z < _o.Range - .001 || z > .9995 || i.Window.Minimized || i.Spot.Stuck || i.Gliding || s.Goal != null || s.Above != 0 || _returning.Contains(s) || Filling(s) || s.Ground.Parts.Exists(p => p.Scale != s.Scale)) return false;
+        bool first = _reach == null; if (!(_reach ??= new(_watch, _o.Hidden)).Take(s, i, x + s.Area.Left, y + s.Area.Top)) return false; _mixed = true; if (s.Hover != null) { s.Hover = null; s.Draw(); } s.HideLabel(); Fan(); if (first) Log.Write($"Ground: {Reports.ScreenNow.ProgramOf(i.Window.ProcessId)} can be used at {z:0%}"); return true;
     }
 
     void Released(int x, int y)
@@ -445,15 +512,15 @@ public sealed class CanvasView : IDisposable
 
     void Wheel(Ground g, nint w, nint l)
     {
-        int turn = (short)(w >> 16), px = (short)(l & 0xFFFF), py = (short)(l >> 16 & 0xFFFF); g = _world.Grounds.Find(o => px >= o.Area.Left && px < o.Area.Right && py >= o.Area.Top && py < o.Area.Bottom) ?? g; var s = Of(g); if (s == null) { if (turn > 0 || !_live) return; s = Begin(g); if (s == null) return; }
+        int turn = (short)(w >> 16), px = (short)(l & 0xFFFF), py = (short)(l >> 16 & 0xFFFF); g = _world.At(px, py) ?? g; _picking = false; var s = Of(g); if (s == null) { if (turn > 0 || !_live) return; s = Begin(g); if (s == null) return; }
         if (turn < 0) Wide(s); s.Goal = null; _returning.Remove(s); s.Camera.Wheel(px - g.Area.Left, py - g.Area.Top, Math.Pow(1.2, turn / 120.0), .22 * _o.Speed); Run();
     }
 
     /// <summary>The wheel over the bar zooms too. So one can look from further away also when a maximized window leaves no empty desktop.</summary>
     public void Zoom(int steps)
     {
-        if (!_live) { if (steps < 0 && !IsOpen) Toggle(); return; } GetCursorPos(out var p); var g = _world.Grounds.Find(o => p.X >= o.Area.Left && p.X < o.Area.Right && p.Y >= o.Area.Top && p.Y < o.Area.Bottom); if (g == null || Of(g) == null && Filled(g)) return;
-        int x = g.Area.Left + g.Area.Width / 2, y = g.Area.Top + g.Area.Height / 2; Wheel(g, steps * 120 << 16, (y & 0xFFFF) << 16 | x & 0xFFFF);
+        if (!_live) { if (steps < 0 && !IsOpen) Toggle(); return; } GetCursorPos(out var p); var g = _world.At(p.X, p.Y); if (g == null || Of(g) == null && Filled(g)) return;
+        var on = g.On(p.X, p.Y).Area; int x = on.Left + on.Width / 2, y = on.Top + on.Height / 2; Wheel(g, steps * 120 << 16, (y & 0xFFFF) << 16 | x & 0xFFFF);
     }
 
     nint? Key(Cover s, int key)
@@ -493,25 +560,29 @@ public sealed class CanvasView : IDisposable
     /// <summary>Explorer is asked on a thread of its own, because it may take its time.</summary>
     void Icons()
     {
-        if (_iconsBusy) return; _iconsBusy = true; _iconsAt = Math.Max(1, _clock.ElapsedMilliseconds); var t = new Thread(() =>
+        if (_iconsBusy) return; _iconsBusy = true; bool layer = _icons != null && !IsOpen; _iconsAt = Math.Max(1, _clock.ElapsedMilliseconds); var t = new Thread(() =>
         {
-            List<RECT>? found = null; try { found = [.. Settings.IconPlaces.Cells().Select(c => new RECT { Left = c.Left, Top = c.Top, Right = c.Right, Bottom = c.Bottom })]; } catch (Exception e) { Log.Error("Ground: where are the icons", e); }
-            _jobs.Enqueue(() => { _iconsBusy = false; if (found != null) foreach (var p in _panes) p.Holes(found); }); PostMessage(_watch, Jobs, 0, 0);
+            List<RECT>? found = null; IconLayer.Shot? shot = null; try { found = [.. Settings.IconPlaces.Cells().Select(c => new RECT { Left = c.Left, Top = c.Top, Right = c.Right, Bottom = c.Bottom })]; if (layer) shot = IconLayer.Take(found); } catch (Exception e) { Log.Error("Ground: where are the icons", e); }
+            _jobs.Enqueue(() => { _iconsBusy = false; if (found != null && !IsOpen) Holes(found); if (layer && !IsOpen) _icons?.Use(shot); }); PostMessage(_watch, Jobs, 0, 0);
         }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
+    void Holes(List<RECT>? icons) { if (icons != null) foreach (var p in _panes) p.Holes(icons); }
     void Dragged(Pane p) { Log.Write("Ground: something is dragged over the desktop, the pane steps aside"); p.Gone = true; SetTimer(_watch, DragTimer, 150, 0); }
     void Dropped() { if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return; KillTimer(_watch, DragTimer); foreach (var p in _panes) p.Gone = false; _iconsAt = 0; _over = null; }
+
+    /// <summary>Only newer versions of Windows 11 keep the icons on a layer of their own.</summary>
+    public static bool IconsCanMove => IconLayer.There;
 
     // ---- for the bar and for tests
 
     /// <summary>The windows of a screen on its ground, and the part that is in view, all in the same pixels. For the small map in the bar.</summary>
     public (List<(Layout.Rect Place, bool Front)> Windows, Layout.Rect View)? Map(nint monitor)
     {
-        if (!_live) return null; if (!_running && _down == null && _clock.ElapsedMilliseconds - _mapAt > 50) { _world.Read(true); _mapAt = _clock.ElapsedMilliseconds; } if (_world.Grounds.Find(g => g.Monitor == monitor) is not { } g) return null; nint front = GetForegroundWindow(); return ([.. g.Present.Where(s => !s.Minimized && !s.Fresh).Select(s => (s.Place, s.Key.Handle == front))], new(g.X, g.Y, g.Area.Width, g.Area.Height));
+        if (!_live) return null; if (!_running && _down == null && _clock.ElapsedMilliseconds - _mapAt > 50) { _world.Read(true); _mapAt = _clock.ElapsedMilliseconds; } if (_world.Grounds.Find(g => g.Has(monitor)) is not { } g) return null; nint front = GetForegroundWindow(); return ([.. g.Present.Where(s => !s.Minimized && !s.Fresh).Select(s => (s.Place, s.Key.Handle == front))], new(g.X, g.Y, g.Area.Width, g.Area.Height));
     }
     /// <summary>For the report: where each screen looks, and how many windows wait outside.</summary>
     public string Said => !_live ? "off" : string.Join(" and ", _world.Grounds.Select(g => $"screen {g.Area.Left},{g.Area.Top} rests at {g.X:0},{g.Y:0} with {g.Present.Count} windows, {g.Present.Count(s => s.Aside)} outside, {g.Peeks.Count} at the edge"));
-    internal World World => _world; internal IReadOnlyList<Pane> Panes => _panes; internal IReadOnlyList<Cover> Covers => _open;
+    internal World World => _world; internal IReadOnlyList<Pane> Panes => _panes; internal IReadOnlyList<Cover> Covers => _open; internal Reach? Hand => _reach;
     internal void Tell(int what, nint window) => SendShell(what, window); void SendShell(int what, nint window) { if (what == 1) Expect(window); else { _wanted = window; SetTimer(_watch, FollowTimer, 30, 0); } }
 
     public void Dispose()

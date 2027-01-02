@@ -20,9 +20,10 @@
   const group = (key, inside) => `<section class="m-group"><h3>${tuneOf[key].name}</h3><p>${tuneOf[key].line}</p>${inside}</section>`;
   const toggle = key => `<div class="m-group"><button class="m-switch" role="switch" data-switch="${key}"><span><b>${tuneOf[key].name}</b><span>${tuneOf[key].line}</span></span><span class="m-knob"><i>${icon('check', 14)}</i></span></button></div>`;
   const tones = `<div class="m-tones" role="radiogroup" aria-label="${tuneOf.accent.name}">${tuneOf.accent.options.map(([v, name], i) => `<label class="m-tone" data-opt="accent:${i}"><input class="sr" type="radio" name="m-accent" data-key="accent" data-i="${i}"><i style="background:${v}">${icon('check', 14)}</i><span>${name}</span></label>`).join('')}</div>`;
+  const more = (...links) => `<div class="m-more">${links.map(([page, text]) => `<button class="g-btn" data-page-to="${page}">${text}</button>`).join('')}</div>`;
   const PANEL = {
-    bar: pics('bar', 'two') + '<p class="m-fact"></p>' + toggle('screens'),
-    dock: pics('dock') + '<p class="m-fact"></p>',
+    bar: pics('bar', 'two') + '<p class="m-fact"></p>' + more(['screens', 'When and where it is there']),
+    dock: pics('dock') + '<p class="m-fact"></p>' + more(['apps', 'Choose the apps'], ['screens', 'When and where']),
     windows: group('corners', pics('corners')) + group('titles', pics('titles')),
     colors: group('accent', tones) + toggle('glass') + toggle('dark'),
     motion: group('motion', pics('motion')) + '<p class="m-fact"></p>',
@@ -42,7 +43,7 @@
   const wallsNow = () => ['own', 'engine', ...Object.keys(DATA.walls)];
   const cap = s => s[0].toUpperCase() + s.slice(1), autoName = l => l.ownAccent ? 'As in Windows' : 'From the picture';
 
-  function mount(map, { quick, moved }) {
+  function mount(map, { quick, moved, open }) {
     map.classList.add('m-map'); map.tabIndex = 0; map.dataset.at = '';
     map.setAttribute('aria-label', 'Map of your two screens. Arrow keys move it, plus and minus zoom, Escape shows the whole desk.');
     map.innerHTML = `<div class="m-dots"></div>
@@ -304,7 +305,7 @@
         if (key !== 'accent') continue; const base = accentOf(l); // the look's own color is there once, as the first choice
         if (value === 'auto') { r.nextElementSibling.style.background = base; r.parentNode.lastChild.textContent = autoName(l); } else r.parentNode.hidden = value === base;
       }
-      for (const s of $$('[data-switch]', el)) { const k = s.dataset.switch; s.setAttribute('aria-checked', !!l[k]); s.parentNode.hidden = !App.tunes.some(t => t.key === k) || (k === 'moving' && !App.canMove(l)) || (k === 'screens' && l.bar === 'taskbar'); }
+      for (const s of $$('[data-switch]', el)) { const k = s.dataset.switch; s.setAttribute('aria-checked', !!l[k]); s.parentNode.hidden = !App.tunes.some(t => t.key === k) || (k === 'moving' && !App.canMove(l)); }
       const fact = $('.m-fact', el);
       if (id === 'bar' || id === 'dock') fact.textContent = uses.includes(COST.bars) ? `Bar and dock together: ${COST.bars.memory} MB, ${COST.bars.from}. This app draws them itself.` : 'The Windows taskbar needs nothing extra.';
       if (id === 'motion') fact.textContent = calm.matches ? 'Animations are off in your Windows settings, so nothing plays here.' : 'Point at a choice to see how a window flies on the canvas.';
@@ -358,7 +359,7 @@
       if (e.detail && !e.target.matches('input') && e.target.closest('[data-opt="wall:engine"]')) engine();
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset, key = e.detail === 0;
       if (d.drop) { e.preventDefault(); return App.removePicture?.(d.drop); } if ('add' in d) return App.pick?.(); if ('engine' in d) return engine();
-      if (d.go) { go(d.go, key); if (key) inside(parts[d.go]); }
+      if (d.pageTo) open(d.pageTo); else if (d.go) { go(d.go, key); if (key) inside(parts[d.go]); }
       else if ('home' in d) { const was = home(key); if (key && was) parts[was].label.focus(); }
       else if (d.switch) App.tune(d.switch, !App.look()[d.switch]);
     });

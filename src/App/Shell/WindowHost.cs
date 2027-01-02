@@ -11,11 +11,13 @@ namespace JarvisDesktop.App;
 /// </summary>
 sealed class WindowHost(string uiFolder, string dataFolder)
 {
-    const string Class = "JarvisDesktop.Window", Site = "app.jarvis-desktop.example", Pictures = "pictures.jarvis-desktop.example", Start = $"https://{Site}/index.html";
+    const string Class = "JarvisDesktop.Window", Site = "app.jarvis-desktop.example", Pictures = "pictures.jarvis-desktop.example", Dock = "dock.jarvis-desktop.example", Programs = "programs.jarvis-desktop.example", Start = $"https://{Site}/index.html";
     const int Width = 1180, Height = 780, MinWidth = 960, MinHeight = 640, SmallWidth = 656, SmallHeight = 112;
     static WndProc? _proc; static WindowHost? _open;
     nint _hwnd, _ground; CoreWebView2Controller? _view; bool _small, _wasLarge; RECT _normal;
     public Action<string>? OnMessage; public Action? OnClosed;
+    /// <summary>The window opens on this page. Empty = the first one.</summary>
+    public string Page = "";
 #if DEBUG
     /// <summary>For automatic tests: nobody sees the window, and the test looks into the page through this port.</summary>
     public int TestPort;
@@ -43,7 +45,7 @@ sealed class WindowHost(string uiFolder, string dataFolder)
             Log.Write($"WebView2 {environment.BrowserVersionString} started, {Environment.TickCount64 - _began} ms after the window"); if (!IsOpen) return;   // closed again while it was starting
             var view = await environment.CreateCoreWebView2ControllerAsync(_hwnd);
             if (!IsOpen) { view.Close(); return; }
-            _view = view; Prepare(view, ground); Fit(); view.CoreWebView2.Navigate(Start);
+            _view = view; Prepare(view, ground); Fit(); view.CoreWebView2.Navigate(Start + (Page.Length > 0 ? "#" + Page : ""));
         }
         catch (Exception e) { Log.Error("The page could not be opened", e); if (IsOpen && _again < 2) { _again++; await Task.Delay(700); if (IsOpen) MakeView(ground); } else Close(); }
     }
@@ -71,12 +73,13 @@ sealed class WindowHost(string uiFolder, string dataFolder)
         s.IsNonClientRegionSupportEnabled = true;   // the page marks the strip that moves the window
         web.SetVirtualHostNameToFolderMapping(Site, uiFolder, CoreWebView2HostResourceAccessKind.DenyCors);
         string pictures = Path.Combine(dataFolder, "pictures"); Directory.CreateDirectory(pictures); web.SetVirtualHostNameToFolderMapping(Pictures, pictures, CoreWebView2HostResourceAccessKind.Allow);   // the small pictures of the user's own wallpapers, nothing else
+        foreach (var (host, name) in new[] { (Dock, "icons"), (Programs, "launcher") }) { string icons = Path.Combine(dataFolder, name); Directory.CreateDirectory(icons); web.SetVirtualHostNameToFolderMapping(host, icons, CoreWebView2HostResourceAccessKind.Allow); }      // the icons of the programs, for the page with the apps in the dock
         web.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal)) { e.Cancel = true; Log.Write("Refused to open " + e.Uri); } };
         web.NewWindowRequested += (_, e) => e.Handled = true;
         web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         web.DownloadStarting += (_, e) => e.Cancel = true;
         web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith($"https://{Pictures}/", StringComparison.Ordinal) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Warn("Refused to load " + e.Request.Uri); } };
+        web.WebResourceRequested += (_, e) => { if (!e.Request.Uri.StartsWith($"https://{Site}/", StringComparison.Ordinal) && !new[] { Pictures, Dock, Programs }.Any(h => e.Request.Uri.StartsWith($"https://{h}/", StringComparison.Ordinal)) && !e.Request.Uri.StartsWith("data:", StringComparison.Ordinal)) { e.Response = web.Environment.CreateWebResourceResponse(null, 403, "Blocked", ""); Log.Warn("Refused to load " + e.Request.Uri); } };
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith($"https://{Site}/", StringComparison.Ordinal)) OnMessage?.Invoke(e.WebMessageAsJson); };
         web.NavigationCompleted += (_, e) => { string how = $"Page loaded: {e.IsSuccess}, {e.WebErrorStatus}, {Environment.TickCount64 - _began} ms after the window"; if (e.IsSuccess) Log.Write(how); else Log.Error(how); };
         web.ProcessFailed += async (_, e) =>

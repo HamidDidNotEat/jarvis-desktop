@@ -10,7 +10,9 @@ static class Hand
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint Type, Free; public int X, Y, Data; public uint Flags, Time; public nint Extra; } [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] all, int size); [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] static extern nint WindowFromPoint(Native.POINT p); [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, nint extra);
     static void Do(uint flags, int data = 0) => SendInput(1, [new() { Flags = flags, Data = data }], Marshal.SizeOf<INPUT>());
     public static void Move(int x, int y) { SetCursorPos(x, y); Do(1); }
-    public static string Under(Native.POINT p) => Native.ClassOf(WindowFromPoint(p));
+    public static string Under(Native.POINT p) => Native.ClassOf(WindowFromPoint(p)); public static nint At(int x, int y) => WindowFromPoint(new() { X = x, Y = y });
+    public static async Task Click(int x, int y) { Move(x, y); await Task.Delay(80); Do(2); await Task.Delay(60); Do(4); await Task.Delay(500); }
+    public static void Type(char c) { byte k = (byte)char.ToUpperInvariant(c); keybd_event(k, 0, 0, 0); keybd_event(k, 0, 2, 0); }
     /// <summary>Windows lets a program bring a window to the front only after a key or a click: a short Alt is enough.</summary>
     public static void Front(nint h) { keybd_event(0x12, 0, 0, 0); Native.SetForegroundWindow(h); keybd_event(0x12, 0, 2, 0); }
     /// <summary>A place on a screen (the main one if nothing is said) where nothing but the desktop is, with some room around it. The one furthest to the right.</summary>
@@ -31,9 +33,12 @@ static class Hand
 /// <summary>A plain window for the test in the virtual machine: one color, one number.</summary>
 static class CheckWindow
 {
-    static readonly uint[] Colors = [0x6B3E2E, 0x2E5B3E, 0x2E3E6B, 0x5B2E54]; static readonly Win32.WndProc Proc = (h, m, w, l) => { if (m == 2) Win32.PostQuitMessage(0); return Win32.DefWindowProc(h, m, w, l); };
-    public static int Run(int[] a)
+    static readonly uint[] Colors = [0x6B3E2E, 0x2E5B3E, 0x2E3E6B, 0x5B2E54]; static readonly Win32.WndProc Proc = (h, m, w, l) => { if (m == 2) Win32.PostQuitMessage(0); if (m == 0x201) Hear($"click {(short)(l & 0xFFFF)},{(short)(l >> 16 & 0xFFFF)}"); if (m == 0x100) Hear("key " + (char)w); return Win32.DefWindowProc(h, m, w, l); };
+    static string _file = ""; static void Hear(string what) { try { File.AppendAllText(_file, what + "; "); } catch (IOException e) { Log.Quiet(e); } }
+    /// <param name="file">Here it notes every click and key it gets.</param>
+    public static int Run(int[] a, string file)
     {
+        _file = file;
         var c = new Win32.WNDCLASSEX { Size = (uint)Marshal.SizeOf<Win32.WNDCLASSEX>(), Proc = Proc, Instance = Win32.GetModuleHandle(0), Name = "JarvisDesktop.CheckWindow", Background = Win32.CreateSolidBrush(Colors[a[0] % Colors.Length]) }; Win32.RegisterClassEx(ref c);
         nint h = Win32.CreateWindowEx(0, c.Name, "Test window " + a[0], 0x00CF0000, a[1], a[2], a[3], a[4], 0, 0, c.Instance, 0); Win32.ShowWindow(h, 1); Win32.SetForegroundWindow(h); while (Win32.GetMessage(out var m, 0, 0, 0) > 0) { Win32.TranslateMessage(ref m); Win32.DispatchMessage(ref m); } return 0;
     }

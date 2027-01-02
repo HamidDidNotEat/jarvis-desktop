@@ -123,7 +123,10 @@ public sealed unsafe class WindowsItself : Os
         foreach (string name in new[] { "StuckRects3", "MMStuckRects3" }) { using var k = Reg.User.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\" + name, true); foreach (string v in k?.GetValueNames() ?? []) if (k!.GetValue(v) is byte[] { Length: > 8 } b && (b[8] & 1) != 0) { b[8] &= 0xFE; k.SetValue(v, b, RegistryValueKind.Binary); } }
     }
     static AppBar Bar() => new() { Size = sizeof(AppBar), Hwnd = FindWindowW("Shell_TrayWnd", null) };
-    public override bool TaskbarHides { get { var d = Bar(); return ((int)SHAppBarMessage(4, ref d) & 1) != 0; } set { var d = Bar(); if (d.Hwnd == 0) throw new IOException("The taskbar is not there"); d.Value = value ? 1 : 2; SHAppBarMessage(10, ref d); if (!value) NoteAlwaysThere(); } }
+    public override bool TaskbarHides { get { var d = Bar(); return ((int)SHAppBarMessage(4, ref d) & 1) != 0; } set { var d = Bar(); if (d.Hwnd == 0) throw new IOException("The taskbar is not there"); d.Value = value ? 1 : 2; SHAppBarMessage(10, ref d); if (!value) NoteAlwaysThere(); ShowTaskbars(); } }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowExW(nint parent, nint after, string cls, string? title); [DllImport("user32.dll")] static extern bool ShowWindowAsync(nint h, int how);
+    /// <summary>While our own bar or dock is there, the app hides the taskbars completely. Here they come back, also when the app was killed.</summary>
+    public static void ShowTaskbars() { foreach (string c in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" }) for (nint h = 0; (h = FindWindowExW(0, h, c, null)) != 0;) ShowWindowAsync(h, 8); }
 
     // ---- the accent color. Windows has no official function for it. These two are what its own Settings use.
     const string Shades = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";

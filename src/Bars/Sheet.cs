@@ -12,6 +12,8 @@ static class Frames
     /// <summary>True while somebody else already draws picture by picture (the canvas). Then it calls Step for us.</summary>
     public static Func<bool>? Others;
     public static bool Busy => Moving.Count > 0;
+    /// <summary>Counts the movements. Each one lasts as long as one message, so that is no sign that the app hangs.</summary>
+    public static long Runs { get; private set; }
     /// <param name="step">Gets the seconds since the last picture, returns false when it has arrived.</param>
     public static void Add(Func<double, bool> step) { if (!Moving.Contains(step)) Moving.Add(step); }
     public static void Step(double dt) { for (int i = Moving.Count - 1; i >= 0; i--) { if (i >= Moving.Count) continue; var m = Moving[i]; if (!m(dt)) Moving.Remove(m); } }
@@ -19,7 +21,7 @@ static class Frames
     /// <summary>Runs until everything has arrived. Called from the message loop, never from inside a mouse message.</summary>
     public static void Run()
     {
-        if (_running || Moving.Count == 0 || Others?.Invoke() == true) return; _running = true; double last = -1; int quick = 0;
+        if (_running || Moving.Count == 0 || Others?.Invoke() == true) return; _running = true; Runs++; double last = -1; int quick = 0;
         try
         {
             while (Moving.Count > 0)
@@ -57,7 +59,7 @@ abstract class Sheet : IDisposable
     {
         (_outX, _outY, _step) = (outX, outY, Step); var inst = GetModuleHandle(0);
         if (!_ready) { var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = Proc, Instance = inst, Name = Class, Cursor = LoadCursor(0, 32512) }; RegisterClassEx(ref c); _ready = true; }
-        Hwnd = CreateWindowEx(ToolWindow | NoActivate | 0x80000 | 0x8 | (mouse ? 0 : ClickThrough), Class, "", Popup, 0, 0, 1, 1, 0, 0, inst, 0); if (Hwnd == 0) throw new InvalidOperationException("A window of the bar could not be created");
+        Hwnd = CreateWindowEx(ToolWindow | NoActivate | 0x80000 | 0x8 | (mouse ? 0 : ClickThrough), Class, "", Popup, 0, 0, 1, 1, 0, 0, inst, 0); if (Hwnd == 0) throw new InvalidOperationException("A window of the bar could not be created"); NoGame(Hwnd);
         All[Hwnd] = this; Flag(Hwnd, 3, true); if (Hidden) Flag(Hwnd, 13, true);
     }
 

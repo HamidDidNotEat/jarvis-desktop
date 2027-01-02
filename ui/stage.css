@@ -102,3 +102,4 @@
   .m-panel.open { transition: opacity 120ms ease; } .m-knob i { transition: none; }
   .m-label:active > span, .m-opt:active .m-pic, .m-tone:active i { transform: none; }
 }
+.m-more { display: flex; gap: 8px; margin-top: 16px; }

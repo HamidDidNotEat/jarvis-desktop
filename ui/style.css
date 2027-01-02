@@ -32,7 +32,7 @@
 }
 #appwin.solid { --row: color-mix(in srgb, var(--ground) 64%, transparent); --rail: color-mix(in srgb, var(--ground) 52%, transparent); }
 /* In the app the page is the window. Windows 11 cuts its corners at 8 px, and not at all when it is maximized. */
-#appwin.real { --r: 8px; left: 0; top: 0; width: 100%; height: 100%; }
+#appwin.real { --r: var(--corner, 8px); left: 0; top: 0; width: 100%; height: 100%; }
 #appwin.real.max { --r: 0px; }
 html:has(.real), body:has(> .real) { background: transparent; }
 
@@ -48,7 +48,7 @@ html:has(.real), body:has(> .real) { background: transparent; }
 /* ---------- the glass ---------- */
 .g-shadow { position: absolute; inset: 0; border-radius: 20px; box-shadow: 0 32px 90px rgb(0 0 0 / .55), 0 8px 24px rgb(0 0 0 / .32); transition: opacity 200ms ease; }
 .real .g-shadow { display: none; }
-.g-panel { --rail-w: 270px; --row-h: 33px; position: absolute; inset: 0; overflow: clip; border-radius: var(--r); clip-path: inset(0 round var(--r)); background: rgb(var(--tint)); view-transition-name: win; transition: clip-path 220ms var(--move); }
+.g-panel { --rail-w: 270px; --row-h: 31px; position: absolute; inset: 0; overflow: clip; border-radius: var(--r); clip-path: inset(0 round var(--r)); background: rgb(var(--tint)); view-transition-name: win; transition: clip-path 220ms var(--move); }
 .g-glass { position: absolute; inset: 0; overflow: clip; transition: opacity 240ms ease; }
 .solid .g-glass { opacity: 0; }
 /* small canvases, blurred once and only stretched here: the glass costs nothing while the camera flies */
@@ -104,7 +104,7 @@ html:has(.real), body:has(> .real) { background: transparent; }
 
 /* corners nest: window 20, rail 12 (8 px inside), row 8 (4 px inside), icon tile 8 (flush) */
 .g-nav { position: relative; margin: 12px -12px 0; }
-.g-nav hr { height: 1px; margin: 6px 12px; border: 0; background: var(--line); }
+.g-nav hr { height: 1px; margin: 5px 12px; border: 0; background: var(--line); }
 .g-nav button { position: relative; display: grid; grid-template-columns: 52px 1fr auto; align-items: center; width: 100%; height: var(--row-h); padding-right: 12px; border-radius: 8px; text-align: left; font-size: 14px; }
 .g-nav button:hover { background: var(--row-over); }
 .g-nav button:active { background: var(--well); }
@@ -323,7 +323,7 @@ html:has(.real), body:has(> .real) { background: transparent; }
   .g-part { grid-template-columns: 40px 148px 1fr 112px; }
 }
 @container win (height < 770px) {
-  .g-panel { --row-h: 32px; }
+  .g-panel { --row-h: 30px; }
   .g-top { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; }
   .g-now { margin: 0; }
   .g-nav hr { margin: 6px 12px; }
@@ -340,7 +340,6 @@ html:has(.real), body:has(> .real) { background: transparent; }
 /* ---------- all windows ---------- */
 .g-keys-end { display: flex; align-items: center; gap: 4px; } .g-keys-end .g-btn { margin-left: 12px; }
 kbd { min-width: 28px; height: 28px; padding: 0 8px; display: inline-grid; place-items: center; border-radius: 6px; background: rgb(255 255 255 / .1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); font: 600 12px/1 "Segoe UI Variable Small", "Segoe UI", sans-serif; }
-.g-space { width: min(100cqw, max(300px, (100cqh - 304px) * 16 / 9)); }   /* under four rows instead of one */
 
 /* ---------- this app ---------- */
 .g-p-app { bottom: 0; } .g-page[data-page="app"] .g-use { display: none; }
@@ -360,3 +359,27 @@ kbd { min-width: 28px; height: 28px; padding: 0 8px; display: inline-grid; place
 .g-box input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 14px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--edge); font-size: 15px; caret-color: var(--accent); cursor: text; user-select: text; } .g-box input::placeholder { color: var(--soft); opacity: 1; }
 .g-ask-do { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 @container win (height < 700px) { .g-panel { --row-h: 30px; } }
+
+/* a few choices side by side */
+.g-pick { display: flex; padding: 4px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-pick button { height: 32px; padding: 0 14px; border-radius: 7px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--soft); transition: background 140ms ease, color 140ms ease; }
+.g-pick button:hover { color: var(--light); } .g-pick [aria-checked=true], .g-pick [aria-checked=true]:hover { background: var(--accent); color: var(--on); }
+
+/* the screens as they stand on the table */
+.g-screens { display: flex; justify-content: center; align-items: flex-end; gap: 10px; padding: 16px; border-radius: 12px; background: var(--row); box-shadow: inset 0 0 0 1.5px var(--line); }
+.g-screen { --unit: min(190px, 34cqw / var(--w)); position: relative; display: grid; align-content: center; justify-items: center; gap: 12px; width: calc(var(--unit) * var(--w)); height: calc(var(--unit) * var(--h)); border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--line); font-size: 14px; }
+.g-screen > div { display: flex; gap: 8px; } .g-screen > i { position: absolute; background: var(--accent); }
+.g-screen .is-island { top: 0; width: 34%; height: 7px; border-radius: 0 0 4px 4px; } .g-screen .is-strip { top: 0; left: 0; right: 0; height: 6px; border-radius: 8px 8px 0 0; } .g-screen .is-corners { top: 6px; left: 8px; width: 18%; height: 7px; border-radius: 4px; box-shadow: calc(var(--unit) * var(--w) - 118% - 16px) 0 0 0 transparent; }
+.g-screen .is-dock-float { bottom: 7px; width: 20%; height: 10px; border-radius: 4px; } .g-screen .is-dock-side { left: 0; top: 7px; bottom: 0; width: 9px; border-radius: 0 0 0 8px; }
+.g-on { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 8px; background: var(--row-over); box-shadow: inset 0 0 0 1.5px var(--line); font-size: 13px; font-weight: 600; color: var(--soft); transition: background 140ms ease, color 140ms ease; }
+.g-on .icon { opacity: 0; margin-left: -20px; transition: opacity 120ms ease, margin 140ms var(--out); } .g-on:hover { color: var(--light); } .g-on[aria-checked=true] { background: var(--accent); color: var(--on); } .g-on[aria-checked=true] .icon { opacity: 1; margin-left: 0; }
+
+/* the apps in the dock */
+.g-two { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .g-two > section { min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--row); box-shadow: inset 0 0 0 1.5px var(--line); } .g-two h2 { font-size: 14px; font-weight: 600; } .g-two .g-list { gap: 2px; }
+.g-app-row { display: grid; grid-template-columns: 32px 1fr; grid-auto-columns: 32px; grid-auto-flow: column; align-items: center; gap: 4px; width: 100%; height: 44px; padding: 0 6px; border-radius: 8px; text-align: left; font-size: 14px; } .g-app-row > span:nth-child(2) { overflow: hidden; padding-left: 8px; text-overflow: ellipsis; white-space: nowrap; } .g-app-row:hover { background: var(--row-over); } .g-app-row > .icon { justify-self: center; color: var(--soft); }
+.g-app-row button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--soft); } .g-app-row button:hover:not(:disabled) { background: var(--well); color: var(--light); } .g-app-row button:disabled { opacity: .3; }
+.g-ico { position: relative; display: grid; place-items: center; width: 32px; height: 32px; } .g-ico b { font-size: 15px; } .g-ico b:not(:empty) { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--well); } .g-ico canvas { position: absolute; inset: 2px; width: 28px; height: 28px; }
+.g-want { box-sizing: border-box; width: 100%; height: 38px; padding: 0 12px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--line); font-size: 13px; caret-color: var(--accent); cursor: text; user-select: text; }
+
+/* info boxes */
+.g-info { position: absolute; z-index: 60; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: 340px; padding: 10px 14px; border-radius: 10px; background: var(--sheet); box-shadow: 0 0 0 1px var(--edge), 0 12px 32px rgb(0 0 0 / .45); font-size: 13px; line-height: 19px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 110ms ease, visibility 0s 110ms; } .g-info.on { opacity: 1; visibility: visible; transition: opacity 110ms ease, visibility 0s; }

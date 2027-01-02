@@ -23,10 +23,10 @@ sealed class Item(Spot spot)
     public bool Old => _connected == null || _connected.Place.Width != Window.Place.Width || _connected.Place.Height != Window.Place.Height || !_connected.Owned.Select(o => o.Handle).SequenceEqual(Window.Owned.Select(o => o.Handle));
     public void Disconnect() { foreach (var t in _dialogs.Select(d => d.Picture).Concat([_shade, _black, _outline, _picture])) if (t != 0) DwmUnregisterThumbnail(t); _dialogs.Clear(); _shade = _black = _outline = _picture = 0; }
 
-    public void Put(RECT r, bool visible, bool lit, int border, byte dim, double zoom)
+    public void Put(RECT r, bool visible, bool lit, int border, byte dim, double zoom, bool shade = true)
     {
         Shown = r; var now = (r, visible, lit, Window.Minimized, _dialogs.Count); if (_last is { } l && l.Equals(now)) return; _last = now; int m = (int)Math.Round(Plates.Margin * zoom);
-        Layer(_shade, Wider(r, m), visible && !Window.Minimized, 255, _shadePart); Layer(_black, r, visible && Window.Minimized, 255, Plate); Layer(_outline, Wider(r, border), visible && lit, 255, Plate); Layer(_picture, r, visible, Window.Minimized ? dim : (byte)255);
+        Layer(_shade, Wider(r, m), visible && shade && !Window.Minimized, 255, _shadePart); Layer(_black, r, visible && Window.Minimized, 255, Plate); Layer(_outline, Wider(r, border), visible && lit, 255, Plate); Layer(_picture, r, visible, Window.Minimized ? dim : (byte)255);
         foreach (var (t, p) in _dialogs) Layer(t, new() { Left = r.Left + (int)Math.Round(p.Left * zoom), Top = r.Top + (int)Math.Round(p.Top * zoom), Right = r.Left + (int)Math.Round(p.Right * zoom), Bottom = r.Top + (int)Math.Round(p.Bottom * zoom) }, visible, 255);
     }
     static RECT Wider(RECT r, int by) => new() { Left = r.Left - by, Top = r.Top - by, Right = r.Right + by, Bottom = r.Bottom + by };
@@ -42,19 +42,29 @@ sealed class Cover : IDisposable
     public readonly Ground Ground; public readonly Camera Camera; public readonly nint Hwnd; public RECT Area => Ground.Area; public double Scale => Ground.Scale;
     /// <summary>In drawing order: the last one lies on top.</summary>
     public readonly List<Item> Items = [];
-    public Item? Front, Hover, Selected, Goal; public (int Left, int Top, int Bottom) Room;
+    public Item? Front, Hover, Selected, Goal; public Func<nint, (int Left, int Top, int Bottom)> Room = _ => default;
     /// <summary>A window that lies above the cover itself: a new one, for which the others make room.</summary>
     public nint Above;
-    readonly Plates _plates; Label? _label; readonly byte _dim; readonly nint _desktop; readonly Dots _dots; readonly bool _live; double _strength; byte _light = 255; bool _wasMoving, _held;
+    readonly Plates _plates; Label? _label; readonly byte _dim; readonly nint _desktop; readonly Dots? _dots; readonly bool _live, _simple; double _strength; byte _light = 255; bool _wasMoving, _held, _open; readonly IconLayer? _icons;
 
-    public Cover(string windowClass, Ground ground, Plates plates, byte dim, bool live, nint above, nint behind)
+    /// <param name="dots">Shows the dots of the ground while it moves.</param>
+    /// <param name="simple">No graphics card: no shadows, and the wallpaper stays as bright as it is. So only the windows have to be drawn again.</param>
+    /// <param name="icons">The desktop icons as a picture, when they move with the ground.</param>
+    public Cover(string windowClass, Ground ground, Plates plates, byte dim, bool live, nint above, nint behind, bool dots, bool simple, uint color, IconLayer? icons)
     {
-        (Ground, _plates, _dim, _live, Above) = (ground, plates, dim, live, above); var area = ground.Area; Camera = new(area.Width, area.Height);
-        Hwnd = CreateWindowEx(ToolWindow | (live ? NoActivate : 0), windowClass, "Jarvis Desktop canvas", Popup, area.Left, area.Top, area.Width, area.Height, 0, 0, GetModuleHandle(0), 0); Log.Ok(Hwnd != 0, $"View: create canvas window {area.Left},{area.Top} {area.Width}x{area.Height}");
+        (Ground, _plates, _dim, _live, Above, _simple) = (ground, plates, dim, live, above, simple); var area = ground.Area; Camera = new(area.Width, area.Height);
+        Hwnd = CreateWindowEx(ToolWindow | (live ? NoActivate | Layered | NoPicture : 0), windowClass, "Jarvis Desktop canvas", Popup, area.Left, area.Top, area.Width, area.Height, 0, 0, GetModuleHandle(0), 0); Log.Ok(Hwnd != 0, $"View: create canvas window {area.Left},{area.Top} {area.Width}x{area.Height}");
         if (Hwnd == 0) throw new InvalidOperationException("The canvas window could not be created");
-        Flag(Hwnd, 3, true); Flag(Hwnd, 13, true); _desktop = Desktop(behind != 0 ? behind : GetShellWindow()); _dots = new(Hwnd, plates); if (live) _dots.Connect(Dots.Near(area.Width, area.Height));
-        foreach (var s in Enumerable.Reverse(ground.Present)) { var i = new Item(s); Items.Add(i); i.Connect(Hwnd, plates); } Front = Items.LastOrDefault(i => !i.Window.Minimized) ?? Items.LastOrDefault();
+        NoGame(Hwnd); if (live) SetLayeredWindowAttributes(Hwnd, 0, 255, 2); Flag(Hwnd, 3, true); Flag(Hwnd, 13, true); if (live) Floor(plates.Ground(color)); _desktop = Desktop(behind != 0 ? behind : GetShellWindow()); if (live && dots) { _dots = new(Hwnd, plates); _dots.Connect(Dots.Near(area.Width, area.Height)); } if (live && icons?.Connect(Hwnd) == true) _icons = icons;
+        foreach (var s in Enumerable.Reverse(ground.Present.Where(s => !s.Fixed))) { var i = new Item(s); Items.Add(i); i.Connect(Hwnd, plates); } Front = Items.LastOrDefault(i => !i.Window.Minimized) ?? Items.LastOrDefault();
         var rest = Rest(live ? null : Front); Camera.Jump(rest.X, rest.Y, 1);
+    }
+
+    nint _floor;
+    /// <summary>The cover has no picture of its own: that would need 29 MB for two screens, and time to paint it. So the color behind the wallpaper is a stretched plate too.</summary>
+    void Floor(nint plate)
+    {
+        if (DwmRegisterThumbnail(Hwnd, plate, out _floor) != 0) return; const int e = Plates.Edge; var p = new ThumbnailProperties { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = 1, Source = new() { Left = e, Top = e, Right = e + 8, Bottom = e + 8 }, Destination = new() { Right = Area.Width, Bottom = Area.Height } }; DwmUpdateThumbnailProperties(_floor, ref p);
     }
 
     /// <summary>
@@ -72,8 +82,8 @@ sealed class Cover : IDisposable
     /// <summary>The windows that are there now: new ones come, closed ones go, others may have a new name or size. True: something is different.</summary>
     public bool Sync()
     {
-        bool changed = false; foreach (var i in Items.Where(i => !Ground.Present.Contains(i.Spot)).ToList()) { i.Disconnect(); Items.Remove(i); if (Front == i) Front = null; if (Hover == i) Hover = null; if (Selected == i) Selected = null; if (Goal == i) Goal = null; changed = true; }
-        foreach (var s in Enumerable.Reverse(Ground.Present)) if (Items.Find(i => i.Spot == s) is { } i) { if (i.Old) { i.Connect(Hwnd, _plates); changed = true; } } else { i = new(s); Items.Add(i); i.Connect(Hwnd, _plates); changed = true; }
+        bool changed = false; foreach (var i in Items.Where(i => i.Spot.Fixed || !Ground.Present.Contains(i.Spot)).ToList()) { i.Disconnect(); Items.Remove(i); if (Front == i) Front = null; if (Hover == i) Hover = null; if (Selected == i) Selected = null; if (Goal == i) Goal = null; changed = true; }
+        foreach (var s in Enumerable.Reverse(Ground.Present.Where(s => !s.Fixed))) if (Items.Find(i => i.Spot == s) is { } i) { if (i.Old) { i.Connect(Hwnd, _plates); changed = true; } } else { i = new(s); Items.Add(i); i.Connect(Hwnd, _plates); changed = true; }
         return changed;
     }
     public void ToTop(Item i) { if (Items.Count == 0 || Items[^1] == i) return; Items.Remove(i); Items.Add(i); i.Connect(Hwnd, _plates); }
@@ -85,16 +95,22 @@ sealed class Cover : IDisposable
 
     (double L, double T, double R, double B) Bounds() => (Items.Min(i => i.Place.X), Items.Min(i => i.Place.Y), Items.Max(i => i.Place.Right), Items.Max(i => i.Place.Bottom));
 
-    /// <summary>Every window fits on the screen, next to the bar and the dock.</summary>
-    public (double X, double Y, double Zoom) Overview()
+    /// <summary>Every window fits on the screen, next to the bar and the dock. With several screens on one ground: on this screen, when that is not too small, otherwise on all of them.</summary>
+    public (double X, double Y, double Zoom) Overview(Part here)
     {
-        if (Items.Count == 0) return (Camera.X, Camera.Y, .7);
-        var b = Bounds(); double air = 36 * Scale, top = Room.Top + air, bottom = Room.Bottom + air, left = Room.Left, w = (Area.Width - left) * .88, h = Area.Height - top - bottom, zoom = Math.Clamp(Math.Min(w / (b.R - b.L), h / (b.B - b.T)), Camera.MinZoom, .8);
-        return ((b.L + b.R) / 2 - left / 2 / zoom, (b.T + b.B) / 2 - ((top - bottom) / 2) / zoom, zoom);
+        if (Items.Count == 0) return (Camera.X, Camera.Y, .7); var b = Bounds(); double air = 36 * Scale; var one = Fit(here.Area, Room(here.Monitor)); if (Ground.Parts.Count == 1) return one;
+        var rooms = Ground.Parts.Select(p => Room(p.Monitor)).ToList(); var all = Fit(Area, (Room(Ground.Parts.MinBy(p => p.Area.Left)!.Monitor).Left, rooms.Max(r => r.Top), rooms.Max(r => r.Bottom))); if (one.Zoom >= .45 || one.Zoom > all.Zoom * .8) return one;
+        double free = Math.Max(0, (Area.Width - (b.R - b.L) * all.Zoom) / 2 - air), best = all.X; int least = Cut(all.X); for (double k = 16; k <= free && least > 0; k += 16) foreach (double x in new[] { all.X - k / all.Zoom, all.X + k / all.Zoom }) if (Cut(x) is var n && n < least) (best, least) = (x, n); return (best, all.Y, all.Zoom);          // no window lies half on one screen and half on the other, if a little push is enough
+        int Cut(double x) { int n = 0; foreach (var p in Ground.Parts) { double edge = p.Area.Left - Area.Left; if (edge > 0) foreach (var i in Items) { double l = (i.Place.X - x) * all.Zoom + Area.Width / 2.0; if (l < edge - 4 && l + i.Place.Width * all.Zoom > edge + 4) n++; } } return n; }
+        (double X, double Y, double Zoom) Fit(RECT a, (int Left, int Top, int Bottom) room)
+        {
+            double top = room.Top + air, bottom = room.Bottom + air, left = room.Left, w = a.Width - left, h = a.Height - top - bottom, zoom = Math.Clamp(Math.Min(w * .88 / (b.R - b.L), h / (b.B - b.T)), Camera.MinZoom, .8);
+            return ((b.L + b.R) / 2 - (a.Left - Area.Left + left + w / 2 - Area.Width / 2.0) / zoom, (b.T + b.B) / 2 - (a.Top - Area.Top + top + h / 2 - Area.Height / 2.0) / zoom, zoom);
+        }
     }
 
     /// <summary>From further away more dots are needed. They have to lie below the windows, so the windows are asked for again.</summary>
-    public void MoreDots() { if (!_live) return; _dots.Connect(Dots.Most(Area.Width, Area.Height)); foreach (var i in Items) i.Connect(Hwnd, _plates); }
+    public void MoreDots() { if (_dots == null) return; _dots.Connect(Dots.Most(Area.Width, Area.Height)); foreach (var i in Items) i.Connect(Hwnd, _plates); }
 
     /// <summary>Windows lie side by side on the ground. One that is covered by others glides to a free place next to them. (A small one on the corner of a big one may stay.)</summary>
     public void Spread()
@@ -119,7 +135,7 @@ sealed class Cover : IDisposable
     public void Step(double dt, bool held)
     {
         (_wasMoving, _held) = (Camera.Moving, held); Camera.Step(dt); foreach (var i in Items) if (i.Gliding) { double e = Math.Exp(-dt / .085); i.OffX *= e; i.OffY *= e; if (!i.Gliding) i.OffX = i.OffY = 0; }
-        if (_live) { var v = Camera.Speed; double want = held || Camera.Zoom < .985 || Math.Abs(v.X) + Math.Abs(v.Y) > 160 ? 1 : 0; _strength += (want - _strength) * (1 - Math.Exp(-dt / (want > 0 ? .09 : .05))); if (Math.Abs(want - _strength) < .02) _strength = want; }
+        if (_dots != null) { var v = Camera.Speed; double want = held || Camera.Zoom < .985 || Math.Abs(v.X) + Math.Abs(v.Y) > 160 ? 1 : 0; _strength += (want - _strength) * (1 - Math.Exp(-dt / (want > 0 ? .09 : .05))); if (Math.Abs(want - _strength) < .02) _strength = want; }
     }
     public bool JustStopped => _wasMoving && !Camera.Moving;
     /// <summary>Something still moves or fades.</summary>
@@ -128,16 +144,21 @@ sealed class Cover : IDisposable
     public void Draw()
     {
         double z = Camera.Zoom; int border = Math.Max(2, (int)Math.Round(3 * Scale));
-        if (_live && _desktop != 0) { double k = Math.Clamp((1 - z) / .4, 0, 1); byte light = (byte)Math.Round(255 * (1 - .42 * k * k * (3 - 2 * k))); if (light != _light) { _light = light; var p = new ThumbnailProperties { Flags = 4, Opacity = light }; DwmUpdateThumbnailProperties(_desktop, ref p); } }
-        if (_live) _dots.Draw(Camera, _strength);
+        if (_live && !_simple && _desktop != 0) { double k = Math.Clamp((1 - z) / .4, 0, 1); byte light = (byte)Math.Round(255 * (1 - .42 * k * k * (3 - 2 * k))); if (light != _light) { _light = light; var p = new ThumbnailProperties { Flags = 4, Opacity = light }; DwmUpdateThumbnailProperties(_desktop, ref p); } }
+        _dots?.Draw(Camera, _strength); _icons?.Draw(Camera, Ground);
         foreach (var i in Items)
         {
             if (i.Window.Handle == Above) continue; double px = i.Place.X + i.OffX, py = i.Place.Y + i.OffY; if (i.Spot.Stuck && z > .9995) (px, py) = (i.Spot.Real.Left - Area.Left + Camera.X - Area.Width / 2.0, i.Spot.Real.Top - Area.Top + Camera.Y - Area.Height / 2.0);
             var (x, y) = Camera.ToScreen(px, py); int l = (int)Math.Round(x), t = (int)Math.Round(y); var r = new RECT { Left = l, Top = t, Right = l + (int)Math.Round(i.Place.Width * z), Bottom = t + (int)Math.Round(i.Place.Height * z) };
             bool asleep = _live && i.Window.Minimized && z > .97;                                                                            // it is in the dock: only from further away one sees where it will be again
-            i.Put(r, !asleep && r.Right > -60 && r.Bottom > -60 && r.Left < Area.Width + 60 && r.Top < Area.Height + 60, i == Hover || i == Selected, border, _dim, z);
+            i.Put(r, !asleep && r.Right > -60 && r.Bottom > -60 && r.Left < Area.Width + 60 && r.Top < Area.Height + 60, i == Hover || i == Selected, border, _dim, z, !_simple);
         }
     }
+
+    /// <summary>Lets the mouse through to the real window below (it stays visible), or takes the mouse itself again.</summary>
+    public bool Open { get => _open; set { if (_open == value) return; _open = value; long ex = GetWindowLongPtr(Hwnd, -20); SetWindowLongPtr(Hwnd, -20, (nint)(value ? ex | ClickThrough : ex & ~(long)ClickThrough)); } }
+    /// <summary>Above all normal windows, also above one that is clicked now, but below the bars and everything else that is always on top.</summary>
+    public void High() { nint last = LowestOnTop(Hwnd); SetWindowPos(Hwnd, -1, 0, 0, 0, 0, 0x13); if (last != 0) SetWindowPos(Hwnd, last, 0, 0, 0, 0, 0x13); }
 
     public Item? At(int x, int y) { for (int i = Items.Count - 1; i >= 0; i--) { var r = Items[i].Shown; if (Items[i].Window.Handle != Above && x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom) return Items[i]; } return null; }
 
@@ -153,5 +174,5 @@ sealed class Cover : IDisposable
     public void ShowLabel() { var i = Hover ?? Selected; if (i == null || Camera.Zoom > .9995) { _label?.Hide(); return; } (_label ??= new(Hwnd, Scale)).Show(i.Window.Title, Area.Left + (i.Shown.Left + i.Shown.Right) / 2, Area.Top + i.Shown.Bottom + (int)(10 * Scale), Area); }
     public void HideLabel() => _label?.Hide();
 
-    public void Dispose() { _label?.Dispose(); foreach (var i in Items) i.Disconnect(); _dots.Dispose(); if (_desktop != 0) DwmUnregisterThumbnail(_desktop); DestroyWindow(Hwnd); }
+    public void Dispose() { _label?.Dispose(); foreach (var i in Items) i.Disconnect(); _dots?.Dispose(); _icons?.Disconnect(); if (_desktop != 0) DwmUnregisterThumbnail(_desktop); if (_floor != 0) DwmUnregisterThumbnail(_floor); DestroyWindow(Hwnd); }
 }

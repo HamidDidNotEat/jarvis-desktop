@@ -1,4 +1,4 @@
-﻿# Puts your own Windows back WITHOUT the app. Works with the PowerShell that is part of every Windows (5.1).
+# Puts your own Windows back WITHOUT the app. Works with the PowerShell that is part of every Windows (5.1).
 # It needs the file "my-windows.json", in which the app saved the original values before its first change.
 #   "Put everything back.cmd" starts it. By hand:  .\restore.ps1 -Show   only shows what it would put back, and changes nothing
 param([string]$Folder = "$env:LOCALAPPDATA\Jarvis Desktop", [switch]$Show, [string]$Hive, [int]$Keep)     # -Hive: a private registry file, -Keep: a program that stays open. Both only for tests
@@ -36,6 +36,9 @@ public static class Jd {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box r); [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out Box r, int s); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid); [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, uint how); [DllImport("user32.dll")] static extern IntPtr MonitorFromRect(ref Box r, uint how);
     public static bool Visible(long window) { Box r; return DwmGetWindowAttribute(new IntPtr(window), 9, out r, 16) == 0 && MonitorFromRect(ref r, 0) != IntPtr.Zero; }
     public static bool Bring(long window, uint process, int left, int top) { IntPtr h = new IntPtr(window); uint pid; GetWindowThreadProcessId(h, out pid); Box f, w; if (pid != process || DwmGetWindowAttribute(h, 9, out f, 16) != 0 || !GetWindowRect(h, out w)) return false; return SetWindowPos(h, IntPtr.Zero, w.L + left - f.L, w.T + top - f.T, 0, 0, 0x15); }
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int how); [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    public static void Taskbars() { foreach (string c in new string[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" }) { IntPtr h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, c, null)) != IntPtr.Zero) ShowWindowAsync(h, 8); } }
+    public static void Icons() { IntPtr v = FindWindowEx(GetShellWindow(), IntPtr.Zero, "SHELLDLL_DefView", null); if (v != IntPtr.Zero) SetWindowPos(v, IntPtr.Zero, 0, 0, 0, 0, 0x4055); }
     public static void Tell(string what) { IntPtr r; SendMessageTimeout(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, what, 2, 400, out r); }
     public static IntPtr Load(string file) { IntPtr k; int e = RegLoadAppKeyW(file, out k, 0xF003F, 0, 0); if (e != 0) throw new Exception("private registry file: " + e); return k; }
 }
@@ -104,7 +107,7 @@ $live = @($saved | Where-Object { $_.Path -like 'WINDOWS\*' }); $plain = @($save
 if ($Show) { "Would put back $($live.Count) things through Windows itself and these values:"; foreach ($v in $plain) { $now = Read-Now $v; if ($now -cne (Want $v)) { "  {0}: {1} -> {2}" -f $v.Id, $now, (Want $v) } }; return }
 
 if (-not $test) {
-    'Closing the app ...'; [Jd]::NoStrips(); Get-Process JarvisDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $Keep } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; [Jd]::ForgetDeadStrips(); [Jd]::PlainWindows()      # bar, dock and the strip at the top disappear with it
+    'Closing the app ...'; [Jd]::NoStrips(); Get-Process JarvisDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $Keep } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700; [Jd]::ForgetDeadStrips(); [Jd]::PlainWindows(); [Jd]::Taskbars(); [Jd]::Icons()      # bar, dock and the strip at the top disappear with it, taskbar and desktop icons can be seen again
     Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Jarvis Desktop' -ErrorAction SilentlyContinue                                                            # it no longer starts with Windows
     foreach ($f in 'desk.json', 'order.json', 'icons.json') { $at = Join-Path $Folder $f; if (Test-Path -LiteralPath $at) { Move-Item -LiteralPath $at "$at.old" -Force } }                                 # and it will not put the look on again
 }

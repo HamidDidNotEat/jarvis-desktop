@@ -49,6 +49,7 @@ static class Screen
     [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out RECT r); [DllImport("user32.dll")] static extern bool PrintWindow(nint h, nint dc, uint how); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(nint h, System.Text.StringBuilder s, int n);
     public static List<(int X, int Y, int W, int H)> All() { var list = new List<(int, int, int, int)>(); EnumDisplayMonitors(0, 0, (m, _, _, _) => { var i = new int[10]; i[0] = 40; GetMonitorInfo(m, i); list.Add((i[1], i[2], i[3] - i[1], i[4] - i[2])); return true; }, 0); return list; }
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern nint Style(nint h, int i); public static long ExStyle(nint h) => Style(h, -20);
     public static List<nint> OwnWindows(string cls) { var list = new List<nint>(); EnumWindows((h, _) => { GetWindowThreadProcessId(h, out uint pid); var s = new System.Text.StringBuilder(100); GetClassName(h, s, 100); if (pid == Environment.ProcessId && s.ToString() == cls) list.Add(h); return true; }, 0); return list; }
     public static void SaveWindow(nint h, string file)
     {

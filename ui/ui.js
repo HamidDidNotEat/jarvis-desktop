@@ -5,7 +5,7 @@
   'use strict';
   const W = 1180, H = 780, win = Host.app ? document.body.appendChild(Object.assign(document.createElement('main'), { id: 'appwin', className: 'real' })) : Shell.open({ width: W, height: H });
   const $ = (q, el = win) => el.querySelector(q), $$ = (q, el = win) => [...el.querySelectorAll(q)];
-  const calm = matchMedia('(prefers-reduced-motion: reduce)'), OUT = 'cubic-bezier(.23, 1, .32, 1)', { cap, autoName } = Stage;
+  const still = matchMedia('(prefers-reduced-motion: reduce)'), calm = { get matches() { return still.matches || DATA.pc.weak; } }, OUT = 'cubic-bezier(.23, 1, .32, 1)', { cap, autoName } = Stage;
   const words = DATA.words, own = DATA.looks.find(l => l.id === 'mywindows'), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   const title = l => esc(l.variantName ? `${l.name}, ${l.variantName}` : l.name), back = wall => `background-image:url('${Desk.src(wall)}')`;
   const PAGES = [
@@ -18,13 +18,15 @@
     { id: 'motion', icon: 'motion', name: 'Motion', line: 'How much moves on your screen.' },
     { id: 'wallpaper', icon: 'image', name: 'Wallpaper', line: 'The picture behind everything.' }, null,
     { id: 'canvas', icon: 'launcher', name: 'Endless desktop', line: 'Your windows lie side by side on a ground without edges.' },
+    { id: 'screens', icon: 'monitor', name: 'Screens', line: 'Where bar and dock stand, and when they make room.' },
+    { id: 'apps', icon: 'box', name: 'Apps in the dock', line: 'Which programs stand there, and in which order.' },
     { id: 'performance', icon: 'gauge', name: 'Performance', line: 'What this look costs, compared with your own Windows.' },
     { id: 'back', icon: 'undo', name: 'Go back', line: 'Everything that is different from your own Windows.' },
     { id: 'app', icon: 'gear', name: 'This app', line: 'Start with Windows, hotkeys, and how to say goodbye.' }
   ];
   const KINDS = { memory: ['Memory', ' MB'], cpu: ['Processor', '%'], card: ['Graphics card', '%'] }, PART_ICON = { bars: 'dock', app: 'sliders', wallpaper: 'image', windows: 'window' };
   const onMap = (id = page) => id === 'desk' || Stage.PARTS.includes(id);
-  let page = 'looks', kind = 'memory', point = null, drops = 0, asked = false, foldedAt = 0, saidAt = 0, askedAt = 0, note = '', measured = '', waiting = '', shown = '', wasUsed = null, hits = [], hit = 0, practiced = false, details = false, recording = '', added = '';
+  let page = 'looks', kind = 'memory', point = null, drops = 0, asked = false, foldedAt = 0, saidAt = 0, askedAt = 0, note = '', measured = '', waiting = '', shown = '', wasUsed = null, hits = [], hit = 0, practiced = false, details = false, recording = '', wantApp = '';
 
   const chip = (l, kind) => `<label class="g-chip"><input class="sr" type="radio" name="g-${kind}" data-${kind}="${l.id}"><i><canvas width="96" height="60"></canvas></i><span class="g-tip">${esc(l.name)}</span></label>`;
   win.innerHTML = `
@@ -62,7 +64,7 @@
   const mini = Desk.mount($('#g-mini'), App.look());
 
   /* ---------- small helpers ---------- */
-  const byKey = () => win.classList.contains('g-keys'), stage = Stage.mount($('.g-map'), { quick: byKey, moved: id => { if (onMap()) turn(id ?? 'desk'); } });
+  const byKey = () => win.classList.contains('g-keys'), stage = Stage.mount($('.g-map'), { quick: byKey, moved: id => { if (onMap()) turn(id ?? 'desk'); }, open: id => go(id) });
   const word = (t, l) => t.key === 'accent' ? (App.state.tunes.accent && t.options.find(o => o[0] === l.accent)?.[1]) || autoName(l) : App.word(t.key, l);
   const price = l => { const c = App.cost(l), m = c.diff.memory, any = m || c.diff.cpu || c.diff.card; return { ...c, any, big: m ? `${Math.abs(m)} MB ${m > 0 ? 'more' : 'less'}` : 'No extra cost', small: any ? c.verdict : 'Nothing extra runs', line: any ? c.line : 'Nothing extra runs.' }; };
   const whatChanges = () => {
@@ -107,6 +109,7 @@
   const paint = (still = false) => {
     const l = App.look(), used = App.isActive(), n = App.changes().length, m = App.cost().diff.memory, live = App.active();
     for (const k of ['accent', 'on', 'ground', 'tint']) win.style.setProperty('--' + k, l[k]);
+    if (Host.app) win.style.setProperty('--corner', (App.state.practice ? 8 : live.corners) + 'px');                 // the corners Windows gives this window
     win.classList.toggle('solid', !l.glass); picture(l.wall, l.veil, still); mini.update(l, still);
     $('.g-now-name').innerHTML = `<b>${esc(l.name)}</b>${l.variantName ? ', ' + l.variantName : ''}`;
     $('.g-now-state').innerHTML = used ? icon('check', 16) + 'In use now' : Object.keys(App.state.tunes).length ? 'Changed by you, not in use yet' : 'Not in use yet';
@@ -172,12 +175,40 @@
   };
 
   const key = text => text ? text.split('+').map(n => `<kbd>${esc(n)}</kbd>`).join('') : '<span class="g-off">Off</span>', keyOf = name => App.state.app[name + 'Key'] ?? App.state.app.flyKeys, taken = name => App.state.app.taken.some(t => t === keyOf(name));
-  const canvasPage = () => `
-    ${row('endless', 'canvas', 'A desktop without edges', App.state.app.endless ? 'Drag the empty desktop to move around. Turn the wheel on it to look from further away. A click on a window brings you there.' : 'Off: the desktop is as large as your screen, as always.', sw('endless', App.state.app.endless))}
-    ${row('beside', 'window', 'New windows lie next to the others', App.state.app.beside ? 'The others make room. Off: they open on top, as Windows does it.' : 'Off: new windows open on top of the others, as Windows does it.', sw('beside', App.state.app.beside))}
-    ${row('open', 'canvas', 'Show all windows', 'Every screen shows all its windows at once. A double click on the empty desktop does the same. Esc brings you back.', `<div class="g-keys-end">${key(App.state.app.canvasKey)}<button class="g-btn" data-do="canvas" data-f="canvas" ${App.canvas ? '' : 'disabled'}>Show them</button></div>`)}
-    ${row('fly', 'motion', 'Fly to the next window', 'Straight to the window that lies in this direction.', `<div class="g-keys-end">${key(App.state.app.flyKeys + (App.state.app.flyKeys ? '+an arrow' : ''))}</div>`)}
-    <div class="g-view g-space" aria-hidden="true"><div data-keep="g-full" data-desk="now"></div></div>`;
+  /** a few choices side by side, one of them is on */
+  const pick = (name, list, value) => `<div class="g-pick" role="radiogroup" aria-labelledby="n-${name}">${list.map(([v, text]) => `<button role="radio" aria-checked="${v === value}" tabindex="${v === value ? 0 : -1}" data-pick="${name}" data-value="${v}" data-f="pick-${name}-${v}">${text}</button>`).join('')}</div>`;
+  const canvasPage = () => { const a = App.state.app, far = { 100: 'Only at full size. From further away a click brings you to the window.', 75: 'Click, scroll and type in a window down to three quarters of its size.', 50: 'Click, scroll and type in a window down to half its size.', 25: 'Click, scroll and type in a window down to a quarter of its size.' }; return `<div class="g-list">
+    ${row('endless', 'canvas', 'A desktop without edges', a.endless ? 'Drag the empty desktop to move around. Turn the wheel on it to look from further away.' : 'Off: the desktop is as large as your screen, as always.', sw('endless', a.endless))}
+    ${row('range', 'search', 'Interaction range', far[a.range] ?? `Click, scroll and type in a window down to ${a.range}% of its size.`, pick('range', [[100, 'Off'], [75, '75%'], [50, '50%'], [25, '25%']], a.range))}
+    ${row('beside', 'window', 'New windows lie next to the others', a.beside ? 'The others make room.' : 'Off: new windows open on top of the others, as Windows does it.', sw('beside', a.beside))}
+    ${row('dots', 'launcher', 'Dots on the ground', a.dots ? 'You see them while the ground moves.' : 'Off: only the windows and the wallpaper.', sw('dots', a.dots))}
+    ${row('icons', 'folder', 'Desktop icons move along', !DATA.pc.layer ? 'This version of Windows cannot do that.' : a.icons ? 'Recycle bin, folders and files lie on the ground too.' : 'Off: they stay where they are on the screen.', DATA.pc.layer ? sw('icons', a.icons) : '')}
+    ${row('open', 'canvas', 'Show all windows', 'All of them at once. A double click on the empty desktop does the same.', `<div class="g-keys-end">${key(a.canvasKey)}<button class="g-btn" data-do="canvas" data-f="canvas" ${App.canvas ? '' : 'disabled'}>Show them</button></div>`)}
+    ${row('fly', 'motion', 'Fly to the next window', 'Straight to the window that lies in this direction.', `<div class="g-keys-end">${key(a.flyKeys + (a.flyKeys ? '+an arrow' : ''))}</div>`)}</div>`; };
+
+  /* ---------- screens: who has a bar and a dock, and when they are there ---------- */
+  const has = (what, i) => { const on = App.state.app[what + 'On'], s = DATA.pc.screens[i]; return on === 'all' || (on === 'main' ? !!s.main : on.split(',').includes(String(i + 1))); };
+  const putOn = (what, i) => { const all = DATA.pc.screens, on = all.map((_, n) => has(what, n) !== (n === i)); App.set(what + 'On', on.every(Boolean) ? 'all' : on.every((v, n) => v === !!all[n].main) ? 'main' : all.map((_, n) => n + 1).filter(n => on[n - 1]).join(',') || 'none'); };
+  const screensPage = () => {
+    const a = App.state.app, all = DATA.pc.screens, l = App.active(), none = { bar: l.bar === 'taskbar', dock: l.dock === 'none' }, side = l.dock === 'side', show = [['always', 'Always'], ['room', 'Makes room'], ['edge', 'At the edge']];
+    const text = { bar: { always: 'Maximized windows end below it.', room: 'It leaves when a window needs the place. Hold the mouse at the upper edge to call it.', edge: 'Hidden. Hold the mouse at the upper edge for a moment, and it comes.' }, dock: { always: 'Maximized windows end next to it.', room: `It leaves when a window needs the place. Hold the mouse at the ${side ? 'left' : 'lower'} edge to call it.`, edge: `Hidden. Hold the mouse at the ${side ? 'left' : 'lower'} edge for a moment, and it comes.` } };
+    const tall = Math.max(...all.map(s => s.height || 1440)), box = (s, i) => `<div class="g-screen" style="--w:${(s.width || 2560) / tall};--h:${(s.height || 1440) / tall}">${!none.bar && has('bar', i) ? `<i class="is-${l.bar}"></i>` : ''}${!none.dock && has('dock', i) ? `<i class="is-dock-${l.dock}"></i>` : ''}<b>${esc(s.name)}</b><div>${['bar', 'dock'].map(w => `<button class="g-on" role="switch" aria-checked="${has(w, i)}" data-on="${w}" data-i="${i}" data-f="on-${w}-${i}" aria-label="${cap(w)}, ${esc(s.name)}">${icon('check', 14)}${cap(w)}</button>`).join('')}</div></div>`;
+    return `<div class="g-list"><div class="g-screens" data-row="map">${all.map(box).join('')}</div>${none.bar || none.dock ? `<p class="g-foot">The look in use has no ${[none.bar && 'bar', none.dock && 'dock'].filter(Boolean).join(' and no ')} of its own. Your choice counts for the next one that has.</p>` : ''}
+      ${all.length > 1 ? row('together', 'canvas', 'One desktop over all screens', a.together ? 'All screens show the same ground. Windows glide from one to the other.' : 'Off: every screen has a ground of its own and moves alone.', sw('together', a.together)) : ''}
+      ${row('barShow', 'bar', 'The bar', text.bar[a.barShow], pick('barShow', show, a.barShow))}${row('dockShow', 'dock', 'The dock', text.dock[a.dockShow], pick('dockShow', show, a.dockShow))}</div>`;
+  };
+
+  /* ---------- the apps in the dock ---------- */
+  const appIcon = (a, host) => `<span class="g-ico"><b>${esc((a.name[0] ?? '?').toUpperCase())}</b>${a.icon && Host.app ? `<canvas data-icon="https://${host}.jarvis-desktop.example/${a.icon}"></canvas>` : ''}</span>`, low = t => t.toLowerCase();
+  const moreApps = () => { const x = App.state.apps, mine = new Set(x.mine.map(a => low(a.target))), names = new Set(x.mine.map(a => low(a.name))), list = x.all.filter(a => !mine.has(low(a.target)) && !names.has(low(a.name)) && (!wantApp || low(a.name + ' ' + a.about).includes(low(wantApp)))).slice(0, 80); return list.map(a => `<button class="g-app-row" data-take="${esc(a.target)}" data-f="take-${esc(a.target)}" aria-label="Add ${esc(a.name)}">${appIcon(a, 'programs')}<span>${esc(a.name)}</span>${icon('plus', 16)}</button>`).join('') || `<p class="g-foot">${x.making ? 'One moment, the list of programs is being made.' : 'Nothing found.'}</p>`; };
+  const appsPage = () => {
+    const x = App.state.apps; if (!x) return '<p class="g-foot">One moment, the list is coming.</p>'; const n = x.mine.length;
+    return `<div class="g-two"><section data-row="mine"><h2>In the dock</h2><div class="g-list" data-top="mine">${x.mine.map((a, i) => `<div class="g-app-row">${appIcon(a, 'dock')}<span>${esc(a.name)}</span><button data-move="${i}:-1" data-f="up-${i}" ${i ? '' : 'disabled'} aria-label="${esc(a.name)}: further to the front">${icon('up', 16)}</button><button data-move="${i}:1" data-f="down-${i}" ${i < n - 1 ? '' : 'disabled'} aria-label="${esc(a.name)}: further to the back">${icon('down', 16)}</button><button data-out="${i}" data-f="out-${i}" aria-label="Take ${esc(a.name)} out of the dock">${icon('minus', 16)}</button></div>`).join('') || '<p class="g-foot">Nothing yet. Open programs still appear while they run.</p>'}</div></section>
+      <section data-row="more"><h2>Add a program</h2><input type="text" class="g-want" placeholder="Search programs" aria-label="Search programs" autocomplete="off" spellcheck="false" value="${esc(wantApp)}"><div class="g-list g-more-apps" data-top="more">${moreApps()}</div></section></div>`;
+  };
+  const putApps = list => App.setApps(list.map(a => a.target));
+  /** The icon files are the raw points as Windows gives them: width, height, then blue, green, red and alpha, already multiplied. */
+  const icons = {}, paintIcons = () => { for (const c of $$('canvas[data-icon]', body)) { const src = c.dataset.icon; (icons[src] ??= fetch(src).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { const v = new DataView(b), w = v.getInt32(0, true), h = v.getInt32(4, true), p = new Uint8ClampedArray(b.slice(8)); for (let i = 0; i < p.length; i += 4) { const a = p[i + 3] || 1, [x, y, z] = [p[i], p[i + 1], p[i + 2]]; p[i] = z * 255 / a; p[i + 1] = y * 255 / a; p[i + 2] = x * 255 / a; } return new ImageData(p, w, h); }).catch(() => { delete icons[src]; })).then(d => { if (!d) return; c.width = d.width; c.height = d.height; c.getContext('2d').putImageData(d, 0, 0); c.previousSibling.textContent = ''; }); } };
   /* ---------- this app ---------- */
   const sw = (name, on) => `<button class="m-switch g-switch" role="switch" data-app="${name}" data-f="sw-${name}" aria-checked="${on}" aria-labelledby="n-${name}"><span class="m-knob"><i>${icon('check', 14)}</i></span></button>`;
   const keyRow = (name, ico, title, line) => row('key-' + name, ico, title, taken(name) ? 'Another program uses these keys already. Choose others.' : line, `<div class="g-keys-end">${recording === name ? '<span class="g-press">Press the new keys</span>' : key(keyOf(name) + (name === 'fly' && keyOf(name) ? '+an arrow' : ''))}<button class="g-btn" data-key-for="${name}" data-f="key-${name}">${recording === name ? 'Cancel' : 'Change'}</button></div>`);
@@ -185,7 +216,9 @@
     const a = App.state.app; return `<div class="g-list">
       ${row('real', 'monitor', 'Change Windows for real', a.real ? 'Every old value is saved first. Off: Windows goes back, only bar, dock and launcher stay.' : 'Practice mode: only bar, dock and launcher are real. On: colors, wallpaper, taskbar and windows too.', sw('real', a.real))}
       ${row('autostart', 'power', 'Start with Windows', 'Bar and dock are there when you sign in.', sw('autostart', a.autostart))}
-      ${row('space', 'bar', 'Its own place for the bar', 'Maximized windows end below the bar. Off: they cover it.', sw('space', a.space))}
+      ${row('icon', 'plus', 'Icon on the desktop', 'And in the Start menu. So you can always open this app.', sw('icon', a.icon))}
+      ${keyRow('home', 'undo', 'My own Windows, at once', 'Puts everything back when something goes wrong. Works everywhere.')}
+      ${keyRow('open', 'sliders', 'Open this app', 'From everywhere, also without bar and dock.')}
       ${keyRow('launcher', 'search', 'Open the launcher', 'Find programs, settings, files and emoji.')}
       ${keyRow('canvas', 'canvas', 'Show all windows', 'Every open window as a live picture.')}
       ${keyRow('fly', 'motion', 'Fly to the next window', 'These keys together with an arrow.')}
@@ -194,17 +227,11 @@
       ${row('bye', 'leave', 'Say goodbye', 'Your own Windows returns. Then you can delete the folder of the app.', `<div class="g-keys-end"><button class="g-btn" data-do="folder" data-f="folder" ${App.openFolder ? '' : 'disabled'}>Open folder</button><button class="g-btn" data-do="bye" data-f="bye">Put everything back</button></div>`)}
       <p class="g-foot">Jarvis Desktop ${esc(a.version ?? '')}. Everything stays on this PC. The app itself never goes online.</p></div>`;
   };
-  /** the little desk, seen from far away: the same two windows, five times, each at its own place */
-  const spread = desk => {
-    const front = $('.front', desk), [a, b] = [$('.term', front), $('.model', front)]; if (!a || !b) return;
-    [[b, -45, -6], [a, -31, 34], [b, 34, 30], [a, 41, -29], [a, 0, 0]].forEach(([w, x, y]) => { const c = w.cloneNode(true); c.style.transform = `translate(calc(var(--u) * ${x * 19.2 + (w === a ? 240 : -365)}), calc(var(--u) * ${y * 10.8 + (w === a ? 60 : -50)})) scale(.34)`; front.append(c); });
-    a.remove(); b.remove();
-  };
-
   /* ---------- drawing ---------- */
   const lookFor = w => w === 'now' ? App.look() : w === 'active' ? App.active() : w === 'mywindows' ? App.own() : App.look(w);
   const HEAD = {
     performance: () => '<button class="g-btn" data-do="measure" data-f="measure">Measure again</button>',
+    apps: () => App.state.apps?.own ? '<button class="g-btn" data-do="ownapps" data-f="ownapps">As in the Windows taskbar</button>' : '',
     back: () => { const h = App.state.history[0]; return h ? `<p>${h.title}<br><span>Last change, at ${h.time}</span></p><button class="g-btn" data-do="undo" data-f="undo" ${waiting ? 'disabled' : ''}>Undo</button>` : ''; }
   };
   const drawHead = () => {
@@ -214,10 +241,10 @@
   };
   const draw = () => holdFocus(pageEl, () => {
     drawHead(); body.hidden = onMap(); if (onMap()) return void (body.innerHTML = '');
-    const top = $('.g-looks, .g-list', body)?.scrollTop ?? 0;
-    body.className = `g-body g-p-${page}`; body.innerHTML = { looks: looksPage, canvas: canvasPage, performance: perfPage, back: backPage, app: appPage }[page]();
+    const top = $('.g-looks, .g-list', body)?.scrollTop ?? 0, tops = $$('[data-top]', body).map(e => [e.dataset.top, e.scrollTop]); unsay();
+    body.className = `g-body g-p-${page}`; body.innerHTML = { looks: looksPage, canvas: canvasPage, screens: screensPage, apps: appsPage, performance: perfPage, back: backPage, app: appPage }[page]();
     for (const el of $$('[data-desk]', body)) Desk.mount(el, lookFor(el.dataset.desk));
-    if (page === 'canvas') spread(body);
+    for (const [name, at] of tops) { const e = $(`[data-top="${name}"]`, body); if (e) e.scrollTop = at; } if (page === 'apps') paintIcons();
     const list = $('.g-looks, .g-list', body); if (list) list.scrollTop = top; if (page === 'performance') perf();
   });
   /** the camera has a new target: the name on the left and the header follow it */
@@ -228,7 +255,7 @@
       if (!onMap(from)) { page = 'desk'; draw(); stage.enter(); markNav(); paint(); if (!jump && !calm.matches) $('.g-map').animate({ opacity: [.2, 1] }, 150); }
       return void (id === 'desk' ? stage.home(jump) : stage.go(id, jump));
     }
-    page = id; if (onMap(from)) stage.leave(); markNav(); paint(); draw();
+    page = id; if (onMap(from)) stage.leave(); markNav(); paint(); draw(); if (id === 'apps') App.askApps();
     if (fresh && !jump && !calm.matches) body.animate({ clipPath: ['inset(-8px -8px 100%)', 'inset(-8px)'], opacity: [.2, 1] }, { duration: 150, easing: 'ease-out' });
   };
   const redraw = (still = false) => { paint(still); onMap() ? (drawHead(), stage.render(still)) : draw(); };
@@ -260,13 +287,16 @@
   const index = () => [
     ...App.looks.map(l => ({ icon: 'monitor', name: l.name, line: l.line, page: 'looks', row: l.id })),
     ...DATA.looks[0].variants.map(v => ({ icon: 'monitor', name: v.name, line: 'Look: Monolith', page: 'looks', row: 'monolith', f: 'variant-' + v.id })),
-    ...PAGES.filter(p => p && p.id !== 'looks').map(p => ({ icon: p.icon, name: p.name, line: p.line, page: p.id, row: { canvas: 'endless', performance: 'kinds', back: 'all', app: 'real' }[p.id] })),
+    ...PAGES.filter(p => p && p.id !== 'looks').map(p => ({ icon: p.icon, name: p.name, line: p.line, page: p.id, row: { canvas: 'endless', screens: 'map', apps: 'mine', performance: 'kinds', back: 'all', app: 'real' }[p.id] })),
     ...App.tunes.filter(t => t.name !== Stage.NAMES[t.part]).map(t => ({ icon: t.icon, name: t.name, line: t.line, page: t.part, key: t.key })),
     ...App.tunes.flatMap(t => (t.options ?? []).filter(o => o[0] !== 'auto').map(([value, name]) => ({ icon: t.icon, name, line: t.name, page: t.part, key: t.key, value }))),
     { icon: 'play', name: 'Animated wallpaper', line: DATA.pc.engine ? 'From your Wallpaper Engine.' : 'With Wallpaper Engine, from Steam.', page: 'wallpaper', key: 'wall', value: 'engine' },
     ...Object.entries(DATA.walls).map(([value, w]) => ({ icon: 'image', name: w.name, line: 'Wallpaper', page: 'wallpaper', key: 'wall', value })),
     ...PARTS().map(([id, p]) => ({ icon: PART_ICON[id], name: p.name, line: `${p.does}. What it costs.`, page: 'performance', row: id })),
-    { icon: 'power', name: 'Start with Windows', line: 'Autostart', page: 'app', row: 'autostart' }, { icon: 'monitor', name: 'Practice mode', line: 'Change Windows for real, or only practice.', page: 'app', row: 'real' }, { icon: 'bar', name: 'Its own place for the bar', line: 'Maximized windows end below it.', page: 'app', row: 'space' },
+    { icon: 'power', name: 'Start with Windows', line: 'Autostart', page: 'app', row: 'autostart' }, { icon: 'monitor', name: 'Practice mode', line: 'Change Windows for real, or only practice.', page: 'app', row: 'real' }, { icon: 'plus', name: 'Icon on the desktop', line: 'A shortcut to open this app.', page: 'app', row: 'icon' }, { icon: 'undo', name: 'Key for my own Windows', line: 'The emergency key, when something goes wrong.', page: 'app', row: 'key-home' }, { icon: 'sliders', name: 'Key to open this app', line: 'Hotkey, shortcut.', page: 'app', row: 'key-open' },
+    { icon: 'search', name: 'Interaction range', line: 'Click and type in small windows, zoom.', page: 'canvas', row: 'range' }, { icon: 'launcher', name: 'Dots on the ground', line: 'The grid behind the windows.', page: 'canvas', row: 'dots' }, { icon: 'folder', name: 'Desktop icons move along', line: 'Or stay on the screen.', page: 'canvas', row: 'icons' },
+    { icon: 'bar', name: 'Hide the bar', line: 'Always there, makes room, or only at the edge.', page: 'screens', row: 'barShow' }, { icon: 'dock', name: 'Hide the dock', line: 'Always there, makes room, or only at the edge.', page: 'screens', row: 'dockShow' }, { icon: 'monitor', name: 'Bar and dock on every screen', line: 'Choose the screens, second monitor.', page: 'screens', row: 'map' }, ...(DATA.pc.screens.length > 1 ? [{ icon: 'canvas', name: 'One desktop over all screens', line: 'Or each screen on its own.', page: 'screens', row: 'together' }] : []),
+    { icon: 'plus', name: 'Add a program to the dock', line: 'Pin, take out, change the order.', page: 'apps', row: 'more' },
     { icon: 'search', name: 'Hotkey of the launcher', line: 'Search and start programs', page: 'app', row: 'key-launcher' }, { icon: 'canvas', name: 'All windows', line: 'Everything that is open, as live pictures.', page: 'canvas', row: 'open' }, { icon: 'window', name: 'New windows', line: 'Next to the others, or on top.', page: 'canvas', row: 'beside' }, { icon: 'canvas', name: 'Hotkey for all windows', line: 'The view of all windows', page: 'app', row: 'key-canvas' }, { icon: 'clock', name: 'Restore point', line: 'A safety net from Windows itself.', page: 'app', row: 'point' }, { icon: 'file', name: 'Copy a report', line: 'When something went wrong: error, problem, log.', page: 'app', row: 'report' }, { icon: 'leave', name: 'Remove this app', line: 'Say goodbye', page: 'app', row: 'bye' },
     { icon: 'undo', name: 'Put everything back', line: 'Your desktop as it was before this app.', page: 'back', row: 'all' },
     { icon: 'clock', name: 'Undo the last change', line: 'One step back.', page: 'back', row: 'undo' }
@@ -313,7 +343,7 @@
     drop() { const l = App.look(); question(`Delete “${l.name}”?`, App.state.active.id === l.id ? 'Your desktop stays as it is. Only the entry in the list goes away.' : 'Only this entry in the list goes away.', '', [['Cancel'], ['Delete', () => { App.deleteLook(l.id); say(`“${l.name}” is deleted.`); }, true]]); },
     details() { details = !details; draw(); }, point() { waiting = 'point'; draw(); App.restorePoint(); }, report() { waiting = 'report'; draw(); App.report(); }, folder: () => App.openFolder?.(),
     bye: () => question('Put everything back?', 'Your own Windows returns now, and the app no longer starts with it. Your saved looks and pictures stay until you delete them.', '', [['Cancel'], ['Put everything back', () => { note = 'Everything is back. You can close the app and delete its folder.'; ask('undo', () => (App.goodbye ?? App.putAllBack)()); }, true]]),
-    undo() { note = 'Undone.'; ask('undo', () => App.undoLast()); }, all() { note = 'Everything is back. This is your own Windows.'; ask('undo', () => App.putAllBack()); }, clear() { field.value = ''; find(''); field.focus(); }
+    undo() { note = 'Undone.'; ask('undo', () => App.undoLast()); }, ownapps: () => App.ownApps(), all() { note = 'Everything is back. This is your own Windows.'; ask('undo', () => App.putAllBack()); }, clear() { field.value = ''; find(''); field.focus(); }
   };
   const record = name => { recording = recording === name ? '' : name; App.sleepKeys?.(!!recording); draw(); if (recording) $(`[data-key-for=${recording}]`)?.focus(); };
   /** the keys the user presses for a new hotkey, in the words of the app: Ctrl+Alt+J */
@@ -327,6 +357,9 @@
     const d = b.dataset; if (b.closest('.g-ask')) { if (b.type !== 'submit') answer(+d.ask); return; }
     if (d.keyFor) return record(d.keyFor); if (d.app) { const on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); return d.app === 'real' ? App.setReal(on) : App.setSwitch(d.app, on); }
     if (d.do === 'keep' || d.do === 'revert') { if (performance.now() - foldedAt < 400) return; return DO[d.do](); } // a double click on "Use this look" must not answer the question
+    if (d.pick) { const v = d.pick === 'range' ? +d.value : d.value; for (const o of $$(`[data-pick="${d.pick}"]`, body)) o.setAttribute('aria-checked', o === b); return App.set(d.pick, v); } if (d.on) return putOn(d.on, +d.i);
+    if (d.take) { const a = App.state.apps.all.find(x => x.target === d.take); return a && putApps([...App.state.apps.mine, a]); } if (d.out) return putApps(App.state.apps.mine.filter((_, i) => i !== +d.out));
+    if (d.move) { const [i, by] = d.move.split(':').map(Number), list = [...App.state.apps.mine], [a] = list.splice(i, 1); list.splice(i + by, 0, a); b.dataset.f = b.dataset.f.replace(/\d+/, i + by); return putApps(list); }
     if (d.win) Host.window(d.win);
     else if (d.page) go(d.page);
     else if (d.hit) jump(hits[d.hit]);
@@ -338,6 +371,24 @@
   });
   chips.addEventListener('change', e => { const d = e.target.dataset; d.look ? App.select(d.look) : App.setVariant(d.variant); });
   field.addEventListener('input', () => find(field.value));
+  body.addEventListener('input', e => { if (!e.target.matches('.g-want')) return; wantApp = e.target.value.trim(); const list = $('.g-more-apps', body); list.innerHTML = moreApps(); list.scrollTop = 0; paintIcons(); });
+
+  /* ---------- info boxes: the mouse rests on something, and it is explained ---------- */
+  const info = win.appendChild(Object.assign(document.createElement('div'), { className: 'g-info', id: 'g-info', role: 'tooltip' })); let soon = 0, about = null, from1 = [0, 0], shownAt = 0;
+  const tipFor = el => {
+    for (let e = el; e && e !== win; e = e.parentElement) { const d = e.dataset ?? {}; const names = [d.opt && (() => { const [k, i] = d.opt.split(':'), o = DATA.tunes.find(t => t.key === k)?.options?.[i]; return o && `opt:${k}:${o[0]}`; })(), d.pick && `pick:${d.pick}:${d.value}`, d.switch && 'switch:' + d.switch, d.do && 'do:' + d.do, d.page && 'page:' + d.page, d.row && 'row:' + d.row]; for (const n of names) if (n && TIPS[n]) return [e, TIPS[n]]; } return null;
+  };
+  const unsay = () => { clearTimeout(soon); soon = 0; if (about) { about.removeAttribute('aria-describedby'); about = null; shownAt = performance.now(); } info.classList.remove('on'); };
+  const explain = ([el, text], x, y) => {
+    unsay(); about = el; el.setAttribute('aria-describedby', 'g-info'); info.textContent = text; const r = win.getBoundingClientRect(), k = r.width / win.offsetWidth, w = info.offsetWidth, h = info.offsetHeight, px = (x - r.left) / k, py = (y - r.top) / k;
+    info.style.left = Math.max(12, Math.min(win.offsetWidth - w - 12, px + 14)) + 'px'; info.style.top = (py + 24 + h > win.offsetHeight - 12 ? Math.max(12, py - h - 14) : py + 24) + 'px'; info.classList.add('on');
+  };
+  win.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' || e.buttons || recording || asking || win.classList.contains('folded')) return unsay(); const t = tipFor(e.target); if (about && t?.[0] === about) return; if (!t) return unsay();
+    if (soon && Math.hypot(e.clientX - from1[0], e.clientY - from1[1]) < 6) return; unsay(); from1 = [e.clientX, e.clientY]; soon = setTimeout(() => explain(t, ...from1), performance.now() - shownAt < 400 ? 200 : 650);          // the second one comes sooner: somebody is reading
+  });
+  win.addEventListener('pointerleave', unsay); for (const what of ['pointerdown', 'wheel', 'keydown']) addEventListener(what, unsay, { capture: true, passive: true });
+  win.addEventListener('focusin', e => { if (!byKey()) return; const t = tipFor(e.target); if (t) { const r = e.target.getBoundingClientRect(); soon = setTimeout(() => explain(t, r.left, r.bottom - 14), 900); } });
 
   /* ---------- keyboard ---------- */
   addEventListener('pointerdown', e => { win.classList.remove('g-keys'); point = { x: e.clientX, y: e.clientY }; hush(); }, true);
@@ -372,6 +423,7 @@
   App.on(why => {
     if (why === 'tick') { left.textContent = App.state.keepLeft; if (waiting && performance.now() - askedAt > 1500) { waiting = ''; for (const b of $$('.g-btn', keep)) b.disabled = false; } return; } // no answer: ask again
     if (why === 'measure') { if (App.state.measuring) { if (page === 'performance') perf(); return; } measured = Desk.time(); paint(true); if (page === 'performance') draw(); return; } // new numbers: everywhere where one stands
+    if (why === 'apps') { if (page === 'apps') { drawHead(); draw(); } return; } if (why.startsWith('page:')) { const to = why.slice(5); if (PAGES.some(p => p?.id === to)) go(to, true); return; }
     if (why === 'plan') return planned(); if (why === 'picking') return say('Reading the colors of your picture.'); if (why === 'picked') return; if (why === 'engineOpen') return say('Wallpaper Engine opens. The first time can take a minute or two.'); if (why === 'enginePage') return say('Its page on Steam is open in your browser.'); if (why === 'engineFail') return say('Wallpaper Engine could not be opened.'); if (why === 'noPicture') return say('This picture could not be read.'); if (why === 'tooSmall') return say('This picture is too small for a desktop.'); if (why === 'restoring') return say('Windows is asking for an administrator.');
     waiting = ''; for (const b of $$('.g-btn', keep)) b.disabled = false;
     if (['select', 'variant'].includes(why) && point && !calm.matches && document.startViewTransition) drop(point, () => redraw(true)); else redraw();
@@ -389,6 +441,6 @@
   // the clocks on the little desktops: once a minute, and only while somebody can see them
   let minute = 0; const clock = () => { clearTimeout(minute); if (document.hidden) return; for (const el of document.querySelectorAll('.d-time, .taskbar .d-date i:first-child')) if (el.textContent !== Desk.time()) el.textContent = Desk.time(); minute = setTimeout(clock, 60050 - Date.now() % 60000); };
   document.addEventListener('visibilitychange', clock); clock();
-  lineUp(); paint(true); markNav(); draw(); if (App.state.keepLeft > 0) fold(true);
+  lineUp(); paint(true); markNav(); draw(); if (App.state.keepLeft > 0) fold(true); { const to = location.hash.slice(1); if (PAGES.some(p => p?.id === to)) go(to, true); }
   for (const w of Object.keys(DATA.walls)) glassOf(w);
 })();

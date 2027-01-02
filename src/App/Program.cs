@@ -4,6 +4,7 @@ using JarvisDesktop.App;
 using JarvisDesktop.Settings;
 
 // JarvisDesktop.exe                 opens the window (and starts the background part if it does not run yet)
+//   --page <name>                   ... on this page, for example apps
 //   --background                    only the background part: this is how it starts with Windows
 //   --canvas  --launcher  --quit    tells the background part to show all windows, to open the launcher, or to end
 //   --restore                       puts your own Windows back, also when the app itself does not run
@@ -16,6 +17,7 @@ using JarvisDesktop.Settings;
 //   --engine <folder>               a small picture of what Wallpaper Engine shows, and its colors
 //   --places <folder>               notes where the desktop icons lie, now that the bar has its strip
 //   --picture <folder> <file>       adds a picture
+//   --shortcut <folder> on|off      the icon of the app on the desktop and in the Start menu
 //   --icons, --apps <folder> <size> icons and the list of programs
 static class Program
 {
@@ -39,7 +41,8 @@ static class Program
             case "--places" when args.Length == 2: return Short(args[1], () => ChangeRun.Places(new Store(args[1])));
             case "--picture" when args.Length == 3: return Short(args[1], () => ChangeRun.Add(new Store(args[1]), args[2]));
             case "--report": string where = args.Length > 1 && !args[1].StartsWith('-') ? args[1] : data; return Short(where, () => Report.Run(where, args.Length > 2 ? args[2] : "Copy report.cmd"));
-            case "--check": return VmCheck.Run(); case "--check-window" when args.Length == 6: return CheckWindow.Run([.. args.Skip(1).Select(int.Parse)]);
+            case "--shortcut" when args.Length == 3: return Short(args[1], () => Shortcut.Set(args[2] == "on"));
+            case "--check": return VmCheck.Run(); case "--check-window" when args.Length == 7: return CheckWindow.Run([.. args.Skip(1).Take(5).Select(int.Parse)], args[6]);
 #if DEBUG
             case "--clipboard-test": return Report.TryClipboard();
             case "--paint-test" when args.Length == 3: Log.Start(args[1], "paint-test"); return PaintTest.Run(args[2]);
@@ -52,12 +55,13 @@ static class Program
         string same = $"--data \"{data}\" --ui \"{ui}\"" + (port > 0 ? " --test-port " + port : "");
         if (args.Contains("--again")) for (int i = 0; i < 80 && Hub.IsThere(Hub.Background); i++) Thread.Sleep(100);                                                                  // the one that has just crashed is still going
         using var only = new Mutex(true, @"Local\JarvisDesktop." + role, out bool first);
-        if (!first) { if (role == "window") Hub.Tell(Hub.Window, "show"); return 0; }
+        int at = Array.IndexOf(args, "--page"); string page = at >= 0 && at + 1 < args.Length && args[at + 1].All(char.IsAsciiLetterLower) ? args[at + 1] : "";
+        if (!first) { if (role == "window") Hub.Tell(Hub.Window, ("show " + page).Trim()); return 0; }
         Log.Start(data, role); AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Error("Stopped by an error", e.ExceptionObject as Exception); if (role == "background") Again(same); };
 
         using var hub = new Hub(role == "window" ? Hub.Window : Hub.Background); SynchronizationContext.SetSynchronizationContext(hub);
         if (role == "background") { if (port == 0) _ = RegisterApplicationRestart("--background", 4 | 8); SetProcessShutdownParameters(0x3FF, 0); using var app = new JarvisApp(hub, data, same, port > 0); Hub.Loop(); return 0; }   // after a crash Windows starts it again, so bar, dock and taskbar are never left half done. 0x3FF: when Windows ends we are asked first, so every window is back on the screen before its program notes where it was
-        new WindowPart(hub, ui, data, port, same).Run(); return 0;
+        new WindowPart(hub, ui, data, port, same, page).Run(); return 0;
     }
 
     static readonly long Began = Environment.TickCount64;

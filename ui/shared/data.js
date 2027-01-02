@@ -1,7 +1,7 @@
 // What the window shows. Everything a design needs to know is here, so that no design invents its own facts.
 // Inside the app, native.js puts the facts of this PC in their place.
 window.DATA = {
-  pc: { memoryGB: 32, screens: [{ name: 'Second screen', note: 'left' }, { name: 'Main screen', note: 'right, main' }], engine: true, engineOwn: true, terminal: true },
+  pc: { memoryGB: 32, screens: [{ name: 'Left screen', main: false, width: 2560, height: 1440 }, { name: 'Main screen', main: true, width: 2560, height: 1440 }], engine: true, engineOwn: true, terminal: true, weak: false, layer: true },
   // The wallpapers. Each one brings its own colors. veil = how dark the glass has to be over it, so that white text stays readable on its brightest spot
   walls: {
     forest: { name: 'Forest', accent: '#9dbd94', on: '#10200c', tint: '24 44 15', ground: '#0e160b', veil: 58 },
@@ -41,7 +41,6 @@ window.DATA = {
     { key: 'glass', part: 'colors', icon: 'drop', name: 'Glass', line: 'Bar and dock show a soft copy of the picture. Windows menus are see-through.', type: 'switch' },
     { key: 'dark', part: 'colors', icon: 'moon', name: 'Dark windows', line: 'Menus and programs use dark colors.', type: 'switch' },
     { key: 'bar', part: 'bar', icon: 'bar', name: 'Bar', line: 'Clock, sound, network and what is playing.', type: 'choice', options: [['island', 'Island'], ['strip', 'Full width'], ['corners', 'Two corners'], ['taskbar', 'Windows taskbar']] },
-    { key: 'screens', part: 'bar', icon: 'monitor', name: 'On every screen', line: 'Off: only on the main screen.', type: 'switch' },
     { key: 'dock', part: 'dock', icon: 'dock', name: 'Dock', line: 'Your apps, one click away.', type: 'choice', options: [['float', 'Floating'], ['side', 'Left side'], ['none', 'No dock']] },
     { key: 'corners', part: 'windows', icon: 'corner', name: 'Window corners', line: 'How round every window is.', type: 'choice', options: [[0, 'Square'], [4, 'Slightly round'], [8, 'Round']] },
     { key: 'titles', part: 'windows', icon: 'window', name: 'Title bars', line: 'Only the terminal can hide its title bar. Then Win and an arrow moves it.', type: 'choice', options: [['none', 'Hidden in the terminal'], ['tinted', "In the look's color"], ['dark', 'Normal']] },

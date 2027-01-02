@@ -50,7 +50,7 @@ sealed class Hub : SynchronizationContext, IDisposable
                 case TrayMessage: OnTray?.Invoke((uint)l & 0xFFFF); return 0;
                 case 0x312: OnHotkey?.Invoke((int)w); return 0;
                 case 0x113: OnTimer?.Invoke((uint)w); return 0;
-                case 0x4A: var d = Marshal.PtrToStructure<COPYDATA>(l); if (d.Kind == 1 && d.Bytes is > 0 and < 200_000) { string text = Marshal.PtrToStringUni(d.Data, d.Bytes / 2); Post(_ => OnText?.Invoke(text), null); return 1; } return 0;
+                case 0x4A: var d = Marshal.PtrToStructure<COPYDATA>(l); if (d.Kind == 1 && d.Bytes is > 0 and < 2_000_000) { string text = Marshal.PtrToStringUni(d.Data, d.Bytes / 2); Post(_ => OnText?.Invoke(text), null); return 1; } return 0;
                 case 0x11: Log.Write("Windows asks whether it may end"); return 1;                                                     // Windows asks before shutting down: yes
                 case 0x16: if (w != 0) { Log.Write("Windows ends"); OnSessionEnd?.Invoke(); } return 0;
             }

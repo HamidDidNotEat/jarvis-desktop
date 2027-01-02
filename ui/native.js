@@ -31,6 +31,7 @@
   App.plan = () => send({ cmd: 'plan', look: chosen() });
   App.saveLook = name => send({ cmd: 'saveLook', look: chosen(), name }); App.deleteLook = id => { if (S.selected === id) { S.selected = 'monolith'; S.tunes = {}; } send({ cmd: 'deleteLook', id }); };
   App.setReal = on => send({ cmd: 'real', on }); App.setSwitch = (name, on) => send({ cmd: 'switch', name, on }); App.setKey = (name, keys) => send({ cmd: 'key', name, keys }); App.sleepKeys = on => send({ cmd: 'sleepKeys', on });
+  App.set = (name, value) => send({ cmd: 'set', name, value }); App.askApps = () => send({ cmd: 'apps' }); App.setApps = apps => send({ cmd: 'setApps', apps }); App.ownApps = () => send({ cmd: 'ownApps' });
   App.pick = () => send({ cmd: 'pick' }); App.removePicture = id => { if (S.tunes.wall === id) delete S.tunes.wall; send({ cmd: 'removePicture', id }); };
   App.openEngine = () => send({ cmd: 'engine' }); let looked = 0; addEventListener('focus', () => { if ((App.look().wall === 'engine' || !DATA.pc.engine) && Date.now() - looked > 4000) { looked = Date.now(); send({ cmd: 'engineLook' }); } });   // back from Wallpaper Engine, or from Steam: what does it show, is it there now?
   App.restorePoint = () => send({ cmd: 'restorePoint' }); App.openFolder = () => send({ cmd: 'folder' }); App.goodbye = () => send({ cmd: 'goodbye' });
@@ -55,7 +56,7 @@
   };
   let first = true;
   chrome.webview.addEventListener('message', ({ data }) => {
-    Object.assign(S, data.state); if (data.facts) learn(data.facts); if (data.measured) take(data.measured); if (data.plan) S.plan = data.plan;
+    Object.assign(S, data.state); if (data.facts) learn(data.facts); if (data.measured) take(data.measured); if (data.plan) S.plan = data.plan; if (data.apps) S.apps = data.apps;
     if (data.why === 'saved') { S.selected = data.facts.id; S.tunes = {}; } if (data.why === 'added') S.tunes.wall = data.facts.id;
     if (first && data.why === 'ready') { first = false; if (S.active.id !== 'mywindows') { S.selected = S.active.id; if (S.active.variant) S.variant[S.active.id] = S.active.variant; S.tunes = { ...S.active.tunes }; } }       // the window opens with the look that is in use
     App.emit(data.why);

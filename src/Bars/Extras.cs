@@ -1,13 +1,44 @@
+using System.Runtime.InteropServices;
 using static JarvisDesktop.Canvas.Native;
 
 namespace JarvisDesktop.Bars;
 
-/// <summary>Two nearly invisible lines of pixels at the edge of the screen. The mouse there calls the dock back.</summary>
-sealed class Edge(Action touched) : Sheet(0, 1)
+/// <summary>A nearly invisible line of pixels at the edge of the screen. When the mouse stays there for a moment, it calls the bar or the dock. A click goes on to the window below.</summary>
+/// <param name="touched">True: the mouse has come. False: it has left.</param>
+sealed class Edge(Action<bool> touched) : Sheet(0, 1)
 {
+    [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, int data, nint extra); bool _passing;
     public void At(RECT r) { if (Paper == null || !r.Equals(Place)) Show(r); }
     protected override void Paint(Paper p) => p.Fill(Box.At(0, 0, p.Width, p.Height), 0, 0x02000000);
-    protected override void MouseAt(int x, int y) => touched();
+    protected override void MouseAt(int x, int y) => touched(true); protected override void MouseLeft() => touched(false);
+    protected override void Pressed(bool down) { if (down) Pass(2); }
+    protected override void Clicked(int button, int x, int y) { if (button == 1) { Pass(8); mouse_event(0x10, 0, 0, 0, 0); } }
+    void Pass(uint press) { if (Hidden) return; _passing = true; touched(false); ShowWindow(Hwnd, 0); mouse_event(press, 0, 0, 0, 0); }
+    /// <summary>It was out of the way for a click, and the click is over.</summary>
+    public void Back() { if (!_passing || GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return; _passing = false; if (Wanted) ShowWindow(Hwnd, 4); } public bool Passing => _passing;
+}
+
+/// <summary>
+/// The Windows taskbar while our own bar or dock is there. "Hides itself" alone is not enough: it leaves a line at the edge and comes up
+/// whenever the mouse is there. So it is hidden completely, and once more each time Explorer shows it. At the end it is back as it was.
+/// </summary>
+sealed class Taskbars : IDisposable
+{
+    delegate void Event(nint hook, uint what, nint h, int thing, int child, uint thread, uint time); [DllImport("user32.dll")] static extern nint SetWinEventHook(uint from, uint to, nint module, Event e, uint process, uint thread, uint flags); [DllImport("user32.dll")] static extern bool UnhookWinEvent(nint hook);
+    readonly Event _event; nint _hook; uint _of; bool _once; long _since; public Taskbars() { _event = (_, _, h, thing, _, _, _) => { if (thing == 0 && !_once && Is(h)) Hide(h); }; }
+    static bool Is(nint h) => ClassOf(h) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"; static void Hide(nint h) => ShowWindowAsync(h, 0);
+    public static List<nint> All() { var l = new List<nint>(); foreach (string c in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" }) for (nint h = 0; (h = FindWindowEx(0, h, c, null)) != 0;) l.Add(h); return l; }
+    public void Hide()
+    {
+        _once = false; var all = All(); if (all.Count == 0) return; GetWindowThreadProcessId(all[0], out uint pid); if (pid != _of) { if (_hook != 0) UnhookWinEvent(_hook); _hook = SetWinEventHook(0x8002, 0x8002, 0, _event, _of = pid, 0, 0); Log.Write($"Bar: the Windows taskbar is hidden ({all.Count})"); } foreach (nint h in all) if (IsWindowVisible(h)) Hide(h);
+    }
+    /// <summary>The user wants its small icons: it may come up now.</summary>
+    public void Once() { _once = true; _since = Environment.TickCount64; foreach (nint h in All()) ShowWindowAsync(h, 8); }
+    /// <summary>It may be there, and has not gone back yet.</summary>
+    public bool Out { get { if (!_once) return false; if (Environment.TickCount64 - _since < 1500) return true; nint front = GetForegroundWindow(); if (Is(front) || ClassOf(front) is "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow") return true; foreach (nint h in All()) { var i = new MONITORINFOEX { Size = 104 }; if (GetWindowRect(h, out var r) && GetMonitorInfo(MonitorFromRect(ref r, 2), ref i) && r.Top < i.Monitor.Bottom - 12) return true; } return false; } }
+    /// <summary>All taskbars can be seen again.</summary>
+    public static void Show() { foreach (nint h in All()) if (!IsWindowVisible(h)) ShowWindowAsync(h, 8); }
+    public void Dispose() { if (_hook != 0) UnhookWinEvent(_hook); _hook = 0; Show(); Log.Write("Bar: the Windows taskbar is back"); }
 }
 
 /// <summary>The small name next to the thing under the mouse. The mouse goes through it.</summary>
@@ -29,7 +60,7 @@ sealed class Menu(Bars all, bool above) : Sheet(0, above ? 1 : -1)
 {
     /// <summary>Danger = Windows would end programs: such a line has to be clicked twice.</summary>
     public sealed record Line(string Icon, string Text, Action Do, bool Danger = false);
-    Stage _at = all.Main; Line[] _lines = []; string? _title; int _over = -1, _sure = -1; nint _before; bool _open; protected override bool Fades => true; protected override (double X, double Y)? Drop => (.5, above ? 1 : 0);
+    Stage _at = all.Main; public Stage On => _at; Line[] _lines = []; string? _title; int _over = -1, _sure = -1; nint _before; bool _open; protected override bool Fades => true; protected override (double X, double Y)? Drop => (.5, above ? 1 : 0);
     float U(double n) => (float)(n * _at.Unit); float RowHeight => U(38); float Top => U(7) + (_title == null ? 0 : U(30)); Font Font => new("Segoe UI Variable Text", 400, MathF.Round(U(14))); Font Small => new("Segoe UI Variable Text", 600, MathF.Round(U(12.5)));
     public bool IsOpen => _open;
 

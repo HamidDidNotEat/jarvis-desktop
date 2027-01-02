@@ -32,7 +32,7 @@ static class WindowList
         if (h == shell || !IsWindowVisible(h)) return null;
         long style = GetWindowLongPtr(h, -20); nint owner = GetWindow(h, 4); GetWindowThreadProcessId(h, out uint pid); if (pid == own || only?.Invoke(pid) == false) return null;
         if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0 && only == null) return null;   // on another virtual desktop, or a sleeping app
-        if (owner != 0 && (style & AppWindowStyle) == 0 && GetAncestor(h, 3) is var root && IsWindowVisible(root) && GetWindowRect(root, out var o) && o is { Width: >= 40, Height: >= 40 }) { if ((style & ClickThrough) == 0) owned.Add((h, root)); return null; }   // (some old programs own their real window with an invisible one: then it counts itself)
+        if (owner != 0 && (style & AppWindowStyle) == 0 && GetAncestor(h, 3) is var root && IsWindowVisible(root) && GetWindowRect(root, out var o) && o is { Width: >= 40, Height: >= 40 }) { if ((style & (ClickThrough | OnTop)) == 0) owned.Add((h, root)); return null; }   // (some old programs own their real window with an invisible one: then it counts itself)
         if ((style & ToolWindowStyle) != 0) return null;
         string title = Title(h); if (title == "" || Shell.Contains(ClassOf(h))) return null;
         bool minimized = IsIconic(h); RECT place;

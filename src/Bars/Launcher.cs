@@ -40,7 +40,7 @@ sealed class Launcher : Sheet
     public void Open(Stage at)
     {
         if (_open) { Close(true); return; } (_at, _text, _open, _whole, _before) = (at, "", true, false, GetForegroundWindow()); _list.Load(); Log.Write($"Launcher: opened by keyboard or click, list age {(DateTime.UtcNow - _list.Written).TotalMinutes:0.0} minutes"); if (_list.Old) Renew(); _glass?.Dispose(); _glass = null;
-        int w = (int)U(660), h = (int)(RowTop + Rows * RowHeight + U(10)); var m = at.Screen; int below = _all.OwnEdge || !at.Main ? m.Bottom : at.Work.Bottom, x = m.Left + (m.Width - w) / 2, y = below - (int)U(12) - h; Find(new() { Left = x, Top = y, Right = x + w, Bottom = y + h });
+        int w = (int)U(660), h = (int)(RowTop + Rows * RowHeight + U(10)); var m = at.Screen; int below = _all.OwnEdge ? m.Bottom : at.Work.Bottom, x = m.Left + (m.Width - w) / 2, y = below - (int)U(12) - h; Find(new() { Left = x, Top = y, Right = x + w, Bottom = y + h });
         Come(true); if (!Hidden) SetForegroundWindow(Hwnd); _all.Soon(1);
     }
     public void Close(bool back)
@@ -73,7 +73,7 @@ sealed class Launcher : Sheet
             else if (f.Icon != null) p.Icon(f.Icon, tile.CenterX - U(10.5), tile.CenterY - U(10.5), U(21), f.Danger ? 0xFFFFB59C : White);
             else if (_icons.Get(f.Target, IconSize) is { } icon) p.Show(icon, Box.At(MathF.Round(tile.CenterX - IconSize / 2f), MathF.Round(tile.CenterY - IconSize / 2f), IconSize, IconSize));
             else p.Text(f.Name[..1].ToUpperInvariant(), F(17, 600), tile, Soft, Side.Middle);
-            float left = tile.Right + U(13); p.Text(sure ? "Press again: " + f.Name.ToLowerInvariant() : f.Name, F(15, 600), new(left, row.CenterY - U(20), row.Right - U(12), row.CenterY + U(1)), f.Danger ? 0xFFFFC9B5 : White); p.Text(sure ? "All programs will be closed" : f.About, F(12.5), new(left, row.CenterY + U(.5), row.Right - U(12), row.CenterY + U(19)), i == _chosen ? 0xE6F1F3F0 : Soft);
+            float left = tile.Right + U(13); p.Text(sure ? "Press again: " + f.Name.ToLowerInvariant() : f.Name, F(15, 600), new(left, row.CenterY - U(20), row.Right - U(12), row.CenterY + U(1)), f.Danger ? 0xFFFFC9B5 : White); p.Text(sure ? "All programs will be closed" : f.Kind == Kind.App && _all.Has(f.Target) ? "In the dock  ·  " + f.About : f.About, F(12.5), new(left, row.CenterY + U(.5), row.Right - U(12), row.CenterY + U(19)), i == _chosen ? 0xE6F1F3F0 : Soft);
         }
         if (_found.Count > Rows) { float all = Rows * RowHeight - U(12), part = MathF.Max(U(26), all * Rows / _found.Count), y = RowTop + U(6) + (all - part) * _first / (_found.Count - Rows); p.Fill(Box.At(p.Width - U(8), y, U(3), part), U(1.5), 0x66FFFFFF); }
     }
@@ -118,7 +118,8 @@ sealed class Launcher : Sheet
     int RowAt(int x, int y) { if (y < RowTop || x < 0 || x >= Place.Width) return -1; int i = _first + (int)((y - RowTop) / RowHeight); return i < _first + Rows && i < _found.Count ? i : -1; }
     protected override void MouseAt(int x, int y) { int i = RowAt(x, y); if (i == _over) return; _over = i; Show(Place); }
     protected override void MouseLeft() { if (_over < 0) return; _over = -1; if (_open) Show(Place); }
-    protected override void Clicked(int button, int x, int y) { if (button == 0) { int i = RowAt(x, y); if (i >= 0) { if (_sure != i) _chosen = i; Take(i); } } }
+    /// <summary>A right click takes a program into the dock, or out of it.</summary>
+    protected override void Clicked(int button, int x, int y) { if (button == 1 && RowAt(x, y) is >= 0 and var r && _found[r].Kind == Kind.App) { _all.Toggle(_found[r].Target); _chosen = r; Show(Place); } if (button == 0) { int i = RowAt(x, y); if (i >= 0) { if (_sure != i) _chosen = i; Take(i); } } }
     protected override void Wheel(int steps, int x, int y) => Scroll(-steps * 2);
     protected override void Left() => Close(false);
     /// <summary>It is out of view now: nothing of it stays in memory.</summary>

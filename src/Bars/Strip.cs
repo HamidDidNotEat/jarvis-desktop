@@ -2,9 +2,14 @@ using static JarvisDesktop.Canvas.Native;
 
 namespace JarvisDesktop.Bars;
 
-/// <summary>How the bar and the dock look. Colors are 0xRRGGBB. Response = how long a movement takes, 0 = none. Everywhere = the bar is on every screen.</summary>
-public sealed record Style(string Bar, string Dock, bool Glass, uint Accent, uint On, uint Tint, double Response, bool Everywhere = true)
+/// <summary>How the bar and the dock look. Colors are 0xRRGGBB. Response = how long a movement takes, 0 = none.</summary>
+public sealed record Style(string Bar, string Dock, bool Glass, uint Accent, uint On, uint Tint, double Response)
 {
+    /// <summary>On which screens: "all", "main", or their numbers from left to right, like "1,3".</summary>
+    public string BarOn { get; init; } = "all"; public string DockOn { get; init; } = "main";
+    /// <summary>"always": it has a strip of its own, windows end next to it. "room": it leaves when a window needs its place. "edge": only there while the mouse is at the edge.</summary>
+    public string BarShow { get; init; } = "room"; public string DockShow { get; init; } = "room";
+    internal static bool Here(string on, Stage s, List<Stage> all) => on switch { "all" => true, "main" => s.Main, _ => on.Split(',').Contains((all.Count(o => o.Screen.Left < s.Screen.Left) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)) };
     public bool Empty => Bar == "taskbar" && Dock == "none";
 }
 

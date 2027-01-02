@@ -9,13 +9,13 @@ namespace JarvisDesktop.Canvas;
 /// </summary>
 sealed class Pane : IDisposable
 {
-    const uint NoPicture = 0x00200000; readonly bool _hidden; readonly Drops? _drops; List<RECT> _holes = []; bool _gone;
+    readonly bool _hidden; readonly Drops? _drops; List<RECT> _holes = []; bool _gone;
     public readonly nint Hwnd; public readonly Ground Ground;
 
     /// <param name="dragged">Something is dragged over the desktop. It is meant for Explorer, so the pane has to step aside.</param>
     public Pane(string windowClass, Ground ground, bool hidden, Action<Pane> dragged)
     {
-        (Ground, _hidden) = (ground, hidden); var a = ground.Area; Hwnd = CreateWindowEx(NoPicture | ToolWindow | NoActivate, windowClass, "", Popup, a.Left, a.Top, a.Width, a.Height, 0, 0, GetModuleHandle(0), 0);
+        (Ground, _hidden) = (ground, hidden); var a = ground.Area; Hwnd = CreateWindowEx(NoPicture | ToolWindow | NoActivate, windowClass, "", Popup, a.Left, a.Top, a.Width, a.Height, 0, 0, GetModuleHandle(0), 0); NoGame(Hwnd);
         if (!Log.Ok(Hwnd != 0, $"Ground: create the pane for {a.Left},{a.Top} {a.Width}x{a.Height}")) return; if (hidden) Flag(Hwnd, 13, true); else _drops = Drops.On(Hwnd, () => dragged(this)); ShowWindow(Hwnd, 4); Down();
     }
     /// <summary>Directly above the desktop. Explorer sometimes brings its own windows there, for example after a restart.</summary>

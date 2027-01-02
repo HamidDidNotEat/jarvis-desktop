@@ -35,11 +35,18 @@ public static unsafe class IconPlaces
         {
             int n; var cell = stackalloc int[2]; if (((delegate* unmanaged<void*, uint, int*, int>)T(view)[7])(view, 2, &n) < 0) return list; if (((delegate* unmanaged<void*, int*, int>)T(view)[12])(view, cell) < 0 || cell[0] < 20 || cell[1] < 20) (cell[0], cell[1]) = (100, 110);
             int size = 48, mode; void* more = As(view, new("1af3a467-214f-4298-908e-06b03e0b39f9")); if (more != null) { int s; if (((delegate* unmanaged<void*, int*, int*, int>)T(more)[36])(more, &mode, &s) >= 0 && s is >= 16 and <= 256) size = s * (int)GetDpiForSystem() / 96; Drop(ref more); }
-            int x0 = GetSystemMetrics(76), y0 = GetSystemMetrics(77); var at = stackalloc int[2];
+            var (x0, y0) = Corner(); var at = stackalloc int[2];
             for (int i = 0; i < Math.Min(n, 1000); i++) { void* item; if (((delegate* unmanaged<void*, int, void**, int>)T(view)[6])(view, i, &item) < 0) continue; if (((delegate* unmanaged<void*, void*, int*, int>)T(view)[11])(view, item, at) >= 0) { int l = x0 + at[0] + size / 2 - cell[0] / 2, t = y0 + at[1] - 3; list.Add((l, t, l + cell[0], t + cell[1])); } CoTaskMemFree(item); }
             return list;
         }
         finally { Drop(ref view); }
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; } [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowExW(nint parent, nint after, string? cls, string? title); [DllImport("user32.dll")] static extern nint GetShellWindow(); [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out Box r);
+    /// <summary>The upper left corner of the layer with the icons. Usually that of all screens together, but the layer may have moved with the ground.</summary>
+    static (int X, int Y) Corner()
+    {
+        nint view = FindWindowExW(GetShellWindow(), 0, "SHELLDLL_DefView", null); for (nint h = 0; view == 0 && (h = FindWindowExW(0, h, "WorkerW", null)) != 0;) view = FindWindowExW(h, 0, "SHELLDLL_DefView", null);
+        nint list = view == 0 ? 0 : FindWindowExW(view, 0, "SysListView32", null); return list != 0 && GetWindowRect(list, out var r) ? (r.L, r.T) : (GetSystemMetrics(76), GetSystemMetrics(77));
     }
     static void* As(void* o, Guid iid) { void* r; return ((delegate* unmanaged<void*, Guid*, void**, int>)T(o)[0])(o, &iid, &r) < 0 ? null : r; }
 

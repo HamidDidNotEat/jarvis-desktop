@@ -10,7 +10,7 @@ namespace JarvisDesktop.App;
 /// The window process: shows the page, carries messages between the page and the background part, and measures when asked.
 /// It decides nothing about Windows. When the window is closed, the process ends and all its memory is free again.
 /// </summary>
-sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
+sealed class WindowPart(Hub hub, string ui, string data, int port, string same, string page)
 {
     const uint MeasureTimer = 1; const int Steps = 40;   // 40 x 250 ms = 10 seconds
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -25,9 +25,9 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
 #else
         _ = port;
 #endif
-        hub.OnText = text => { switch (text) { case "show": _window.Open(); break; case "close": _window.Close(); break; default: FromBackground(text); break; } };
+        hub.OnText = text => { switch (text) { case "show": _window.Open(); break; case var to when to.StartsWith("show ", StringComparison.Ordinal): _window.Open(); Say("page:" + to[5..]); break; case "close": _window.Close(); break; default: FromBackground(text); break; } };
         hub.OnTimer = _ => Measure();
-        _window.Open(); Hub.Loop();
+        _window.Page = page; _window.Open(); Hub.Loop();
     }
 
     void StartBackground()
@@ -41,7 +41,7 @@ sealed class WindowPart(Hub hub, string ui, string data, int port, string same)
     void FromBackground(string text)
     {
         _window.Send(text);
-        using var m = JsonDocument.Parse(text); string? why = m.RootElement.GetProperty("why").GetString(); if (why != "tick") Log.Write($"Answer to the page: {why}, {text.Length} characters"); _window.Small(m.RootElement.GetProperty("state").GetProperty("keepLeft").GetInt32() > 0);
+        using var m = JsonDocument.Parse(text); string? why = m.RootElement.GetProperty("why").GetString(); if (why != "tick") Log.Write($"Answer to the page: {why}, {text.Length} characters"); if (m.RootElement.GetProperty("state").TryGetProperty("keepLeft", out var left)) _window.Small(left.GetInt32() > 0);
     }
 
     void FromPage(string text)

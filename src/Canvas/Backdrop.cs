@@ -14,19 +14,26 @@ sealed class Plates : IDisposable
     public const int Edge = 2; const string Soft = "JarvisDesktop.Soft"; public readonly nint Black, Accent; readonly nint _accentBrush, _blackBrush; nint _dots; static readonly WndProc Proc = DefWindowProc; static int _number; static bool _ready;
     readonly Dictionary<(int, int), nint> _shades = []; readonly HashSet<(int, int)> _used = [];
     /// <summary>The view rests: shadows that no window needs any more go, and the dots give their memory back.</summary>
-    public void Rest(IEnumerable<Layout.Rect> windows)
+    /// <param name="dots">They are wanted at all.</param>
+    public void Rest(IEnumerable<Layout.Rect> windows, bool dots)
     {
         _used.Clear(); foreach (var w in windows) Shade((int)w.Width, (int)w.Height); foreach (var k in _shades.Keys.Where(k => !_used.Contains(k)).ToList()) { DestroyWindow(_shades[k]); _shades.Remove(k); }
-        if (_painted) { _painted = false; DestroyWindow(_dots); _dots = 0; } _ = Dots;
+        if (_painted) { _painted = false; DestroyWindow(_dots); _dots = 0; } if (dots) _ = Dots;
     }
     public Plates(uint accentBgr) { _blackBrush = CreateSolidBrush(0); _accentBrush = CreateSolidBrush(accentBgr); Black = Make(_blackBrush); Accent = Make(_accentBrush); }
+    nint _ground, _groundBrush; uint _groundColor;
+    /// <summary>The color behind the wallpaper.</summary>
+    public nint Ground(uint bgr)
+    {
+        if (_ground != 0 && bgr == _groundColor) return _ground; if (_ground != 0) { DestroyWindow(_ground); DeleteObject(_groundBrush); } _groundColor = bgr; return _ground = Make(_groundBrush = CreateSolidBrush(bgr));
+    }
     static nint Make(nint brush)
     {
         string name = "JarvisDesktop.Plate" + ++_number; var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = Proc, Instance = GetModuleHandle(0), Name = name, Background = brush }; RegisterClassEx(ref c);
         var h = CreateWindowEx(ToolWindow | NoActivate | ClickThrough, name, "", Popup, 0, 0, 8 + 2 * Edge, 8 + 2 * Edge, 0, 0, c.Instance, 0);
         int square = 1; DwmSetWindowAttribute(h, 33, ref square, 4); Flag(h, 13, true); ShowWindow(h, 4); return h;   // cloaked: Windows draws it, but nobody sees it
     }
-    static string SoftClass() { if (!_ready) { var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = Proc, Instance = GetModuleHandle(0), Name = Soft }; RegisterClassEx(ref c); _ready = true; } return Soft; }
+    public static string SoftClass() { if (!_ready) { var c = new WNDCLASSEX { Size = (uint)Marshal.SizeOf<WNDCLASSEX>(), Proc = Proc, Instance = GetModuleHandle(0), Name = Soft }; RegisterClassEx(ref c); _ready = true; } return Soft; }
 
     // ---- the dots of the ground
 
@@ -60,7 +67,7 @@ sealed class Plates : IDisposable
     /// <summary>From -1 to 1 like the edge of a blurred plate (the usual close formula for erf).</summary>
     static double Blur(double x) { double z = Math.Abs(x) / 1.41421356, t = 1 / (1 + .3275911 * z), e = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.Exp(-z * z); return x < 0 ? -e : e; }
 
-    public void Dispose() { DestroyWindow(Black); DestroyWindow(Accent); if (_dots != 0) DestroyWindow(_dots); foreach (nint s in _shades.Values) DestroyWindow(s); DeleteObject(_blackBrush); DeleteObject(_accentBrush); }
+    public void Dispose() { DestroyWindow(Black); DestroyWindow(Accent); if (_ground != 0) { DestroyWindow(_ground); DeleteObject(_groundBrush); } if (_dots != 0) DestroyWindow(_dots); foreach (nint s in _shades.Values) DestroyWindow(s); DeleteObject(_blackBrush); DeleteObject(_accentBrush); }
 }
 
 /// <summary>The dots on the ground. They move with the windows, so one feels the ground also where it is empty. Far away, every second dot fades out, again and again, so it never gets crowded.</summary>

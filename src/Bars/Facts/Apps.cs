@@ -82,6 +82,8 @@ public static unsafe partial class Apps
         foreach (string n in key.GetValueNames()) if (key.GetValue(n) is byte[] { Length: >= 72 } b) used[string.Concat(n.Select(c => char.IsAsciiLetter(c) ? (char)((c | 32) - 97 + 13 < 26 ? c + 13 : c - 13) : c))] = BitConverter.ToInt32(b, 4); return used;      // Windows writes the names with every letter moved by 13 places
     }
 
+    /// <summary>What Windows knows about something that can be started. Null: it is not there any more.</summary>
+    public static AppEntry? Entry(string target) => target.Length == 0 ? null : Read(target);
     static AppEntry? Read(string target)
     {
         if (SHCreateItemFromParsingName(target, null, new Guid(Item), out void* item) < 0) return null;
