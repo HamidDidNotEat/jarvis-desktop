@@ -27,8 +27,8 @@ Take the newest version from the [releases](../../releases). There are two files
 
 | File | For whom |
 |---|---|
-| `JarvisDesktop-1.2.0-with-dotnet.zip` | Everybody. It brings its own .NET, nothing has to be installed |
-| `JarvisDesktop-1.2.0.zip` | Smaller, when the .NET 10 runtime (x64) is already on the PC |
+| `JarvisDesktop-2.1.2-with-dotnet.zip` | Everybody. It brings its own .NET, nothing has to be installed |
+| `JarvisDesktop-2.1.2.zip` | Smaller, when the .NET 10 runtime (x64) is already on the PC |
 
 It needs Windows 11 (x64) and the WebView2 runtime, which is a part of Windows 11.
 
