@@ -56,7 +56,7 @@ window.TIPS = {
   'row:key-launcher': 'A search field for programs, settings, files and emoji.',
   'row:key-canvas': 'All windows at once, small and live.',
   'row:key-fly': 'Hold these keys and press an arrow: you fly to the next window in that direction.',
-  'row:key-snap': 'The screens stand still, and you pull a frame with the mouse. The tool of Windows stops at the edge of a screen, this one does not. A click takes one whole screen, Enter takes all.',
+  'row:key-snap': 'The screens stand still, and you pull a frame with the mouse, also from one screen to the other. A click takes one whole screen, Enter takes all.',
   'row:point': 'Not needed for this app, it saves every old value itself. It is one more safety net.',
   'row:report': 'If something looks wrong, press the keys right then. The report shows what happened in that moment.',
   'row:bye': 'Nothing of the app stays in Windows afterwards.',

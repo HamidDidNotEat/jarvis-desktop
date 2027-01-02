@@ -1,5 +1,10 @@
 # Changes
 
+## 2.1.1 (2 January 2027)
+
+**Better**
+- The test for the virtual machine also takes a screenshot across both screens with the tool of Windows, once without the app and once with it. So it shows whether the app is in its way.
+
 ## 2.1.0 (2 January 2027)
 
 **New**

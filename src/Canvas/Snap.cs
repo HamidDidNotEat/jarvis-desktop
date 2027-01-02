@@ -4,7 +4,7 @@ using static JarvisDesktop.Canvas.Native;
 namespace JarvisDesktop.Canvas;
 
 /// <summary>
-/// A picture of any part of the screens, also across two of them (the tool of Windows stops at the edge of a screen). The screens stand still and
+/// A picture of any part of the screens, also across two of them. The screens stand still and
 /// get darker, the mouse pulls a frame, and what is in it goes to the clipboard. It only exists while the frame is pulled.
 /// </summary>
 public sealed class Snap : IDisposable

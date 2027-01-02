@@ -12,6 +12,8 @@ static class Hand
     public static void Move(int x, int y) { SetCursorPos(x, y); Do(1); }
     public static string Under(Native.POINT p) => Native.ClassOf(WindowFromPoint(p)); public static nint At(int x, int y) => WindowFromPoint(new() { X = x, Y = y });
     public static async Task Click(int x, int y) { Move(x, y); await Task.Delay(80); Do(2); await Task.Delay(60); Do(4); await Task.Delay(500); }
+    /// <summary>Win+Shift+S, like the user.</summary>
+    public static void Snip() { foreach (byte k in new byte[] { 0x5B, 0x10, 0x53 }) keybd_event(k, 0, 0, 0); foreach (byte k in new byte[] { 0x53, 0x10, 0x5B }) keybd_event(k, 0, 2, 0); }
     public static void Type(char c) { byte k = (byte)char.ToUpperInvariant(c); keybd_event(k, 0, 0, 0); keybd_event(k, 0, 2, 0); }
     /// <summary>Windows lets a program bring a window to the front only after a key or a click: a short Alt is enough.</summary>
     public static void Front(nint h) { keybd_event(0x12, 0, 0, 0); Native.SetForegroundWindow(h); keybd_event(0x12, 0, 2, 0); }
